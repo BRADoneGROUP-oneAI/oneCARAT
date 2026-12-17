@@ -9,11 +9,37 @@ npm install
 shopify app dev
 ```
 
-Create a `.env` file first with your metals.dev key:
+Copy `.env.example` to `.env` first and fill in your app secret and metals.dev key. Keep `DATABASE_URL=file:dev.sqlite` for local development:
 
 ```
 METALS_DEV_API_KEY=your key
 ```
+
+## Railway deployment
+
+Connect `onecarat.bradonegroup.com` under the service's Settings → Networking → Custom Domain, target port 3000, and add the DNS records Railway provides.
+
+Attach a persistent volume to the app service at `/data`. Use one replica and disable server sleeping so background price updates can run. SQLite remains the database until a separate PostgreSQL migration is implemented.
+
+Set these service variables in Railway:
+
+```dotenv
+NODE_ENV=production
+PORT=3000
+DATABASE_URL=file:/data/dev.sqlite
+SHOPIFY_API_KEY=aac45b45a9dbd69ebe85d2738aab6da8
+SHOPIFY_API_SECRET=your app client secret
+SHOPIFY_APP_URL=https://onecarat.bradonegroup.com
+SCOPES=write_products
+METALS_DEV_API_KEY=your metals.dev API key
+METALS_DEV_MIN_MINUTES=25
+```
+
+Deploy using the included Dockerfile and its default start command (`npm run docker-start`), which applies database migrations before starting the server. Keep migrations in the start command because Railway volumes are mounted only at runtime.
+
+The app URL and OAuth callback are configured in `shopify.app.toml`. Run `shopify app deploy` to publish that configuration and the theme extension to Shopify; pushing to GitHub deploys the server through Railway's GitHub integration but does not publish Shopify configuration.
+
+The four optional Partner API variables listed below enable paid-plan checks only when all four are set. `SHOP_CUSTOM_DOMAIN` is optional and refers to a merchant's custom shop domain, not the app hostname.
 
 ## Check it
 
