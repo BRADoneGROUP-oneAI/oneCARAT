@@ -1,0 +1,843 @@
+{% comment %}
+  Shows how each variant's price is made up, with an optional "Price details"
+  tab for purity and weights. A variant's breakup only shows when it adds up to
+  the price on the page, so shoppers never see numbers that do not match, for
+  example after a manual price change or in another currency.
+{% endcomment %}
+{%- if product != blank -%}
+  {%- liquid
+    assign s = block.settings
+    assign current = product.selected_or_first_available_variant
+    assign layout = s.layout | default: 'tabs'
+    assign active = s.default_tab
+    if layout != 'tabs'
+      assign active = 'breakup'
+    endif
+    assign colour_index = -1
+    for option in product.options_with_values
+      assign option_name = option.name | downcase
+      if option_name contains 'colour' or option_name contains 'color'
+        assign colour_index = forloop.index0
+      endif
+    endfor
+  -%}
+  <div
+    class="pb pb--{{ layout }}{% if s.show_border %} pb--bordered{% endif %}"
+    data-price-breakup
+    data-active="{{ active }}"
+    style="
+      --pb-text: {{ s.text_color }};
+      --pb-muted: {{ s.muted_color }};
+      --pb-line: {{ s.line_color }};
+      --pb-accent: {{ s.accent_color }};
+      --pb-accent-text: {{ s.accent_text_color }};
+      --pb-tabs-bg: {{ s.tabs_background }};
+      --pb-badge-bg: {{ s.badge_background }};
+      --pb-badge-text: {{ s.badge_text_color }};
+      --pb-card-bg: {{ s.card_background }};
+      --pb-total-bg: {{ s.total_background }};
+      --pb-discount: {{ s.discount_color }};
+      --pb-size: {{ s.font_size }}px;
+      --pb-total-size: {{ s.total_font_size }}px;
+      --pb-radius: {{ s.radius }}px;
+      --pb-padding: {{ s.padding }}px;
+      --pb-gap: {{ s.row_spacing }}px;
+      --pb-margin-top: {{ s.margin_top }}px;
+      --pb-margin-bottom: {{ s.margin_bottom }}px;
+    "
+    {{ block.shopify_attributes }}
+  >
+    {%- for variant in product.variants -%}
+      {%- assign breakup = variant.metafields['$app'].price_breakup.value -%}
+      {%- assign cents = breakup.price | times: 100 | round -%}
+      {%- if breakup != blank and cents == variant.price -%}
+        {%- liquid
+          assign colour = ''
+          if s.metal_colour and colour_index >= 0
+            assign colour = variant.options[colour_index]
+          endif
+          assign metal_weight = 0
+          assign carats = 0
+          assign diamond_carats = 0
+          assign purity_label = ''
+          assign subtotal = 0
+          for row in breakup.rows
+            if row.key == 'metal'
+              assign metal_weight = metal_weight | plus: row.detail.weight
+              if purity_label == ''
+                assign purity_label = row.label
+              endif
+            endif
+            if row.detail.carats
+              assign carats = carats | plus: row.detail.carats
+              if row.key == 'diamond'
+                assign diamond_carats = row.detail.carats
+              endif
+            endif
+            if row.key != 'tax'
+              assign subtotal = subtotal | plus: row.amount
+            endif
+          endfor
+          assign gross_weight = carats | times: 0.2 | plus: metal_weight
+          assign karat = purity_label | split: 'K ' | first | plus: 0
+
+          assign hidden = ','
+          unless s.show_metal
+            assign hidden = hidden | append: 'metal,'
+          endunless
+          unless s.show_stones
+            assign hidden = hidden | append: 'diamond,moissanite,gemstone,'
+          endunless
+          unless s.show_making
+            assign hidden = hidden | append: 'making,'
+          endunless
+          unless s.show_discounts
+            assign hidden = hidden | append: 'diamond_discount,making_discount,'
+          endunless
+          unless s.show_size
+            assign hidden = hidden | append: 'size,'
+          endunless
+          unless s.show_other
+            assign hidden = hidden | append: 'other,'
+          endunless
+          unless s.show_tax
+            assign hidden = hidden | append: 'tax,'
+          endunless
+
+          assign folded = 0
+          assign fold_index = -1
+          assign first_visible = -1
+          for row in breakup.rows
+            assign probe = ',' | append: row.key | append: ','
+            if row.key == 'tax'
+              continue
+            endif
+            if hidden contains probe
+              assign folded = folded | plus: row.amount
+            else
+              if row.key == 'making'
+                assign fold_index = forloop.index0
+              endif
+              if first_visible == -1
+                assign first_visible = forloop.index0
+              endif
+            endif
+          endfor
+          if fold_index == -1
+            assign fold_index = first_visible
+          endif
+        -%}
+        <div
+          class="pb__variant"
+          data-variant-id="{{ variant.id }}"
+          {% if variant.id != current.id %}
+            hidden
+          {% endif %}
+        >
+          {%- if layout == 'accordion' -%}
+            <details
+              class="pb__card"
+              {% if s.open %}
+                open
+              {% endif %}
+            >
+            <summary class="pb__heading pb__summary">{{ s.heading | default: 'Price breakup' | escape }}</summary>
+          {%- else -%}
+            <div class="pb__card">
+            {%- if layout == 'tabs' -%}
+              <div class="pb__tabs" role="tablist">
+                <button type="button" class="pb__tab" role="tab" data-pb-tab="details">
+                  {{- s.details_label | escape -}}
+                </button>
+                <button type="button" class="pb__tab" role="tab" data-pb-tab="breakup">
+                  {{- s.heading | escape -}}
+                </button>
+              </div>
+            {%- elsif s.heading != blank -%}
+              <div class="pb__heading">{{ s.heading | escape }}</div>
+            {%- endif -%}
+          {%- endif -%}
+
+            {%- if layout == 'tabs' -%}
+              <div class="pb__panel pb__specs" role="tabpanel" data-pb-panel="details">
+                {%- if s.spec_purity and purity_label != '' -%}
+                  <div class="pb__spec">
+                    <span class="pb__spec-key">{{ s.spec_purity_label | escape }}</span>
+                    <span class="pb__spec-value">
+                      {{- purity_label | escape -}}
+                      {%- if karat > 0 %}
+                        ({{ karat | times: 100.0 | divided_by: 24 | round: 1 }}% pure)
+                      {%- endif -%}
+                    </span>
+                  </div>
+                {%- endif -%}
+                {%- if s.spec_metal_weight and metal_weight > 0 -%}
+                  <div class="pb__spec">
+                    <span class="pb__spec-key">{{ s.spec_metal_weight_label | escape }}</span>
+                    <span class="pb__spec-value">{{ metal_weight | round: 3 }} g</span>
+                  </div>
+                {%- endif -%}
+                {%- if s.spec_diamond and diamond_carats > 0 -%}
+                  <div class="pb__spec">
+                    <span class="pb__spec-key">{{ s.spec_diamond_label | escape }}</span>
+                    <span class="pb__spec-value">{{ diamond_carats | round: 2 }} ct</span>
+                  </div>
+                {%- endif -%}
+                {%- if s.spec_gross_weight and gross_weight > 0 -%}
+                  <div class="pb__spec">
+                    <span class="pb__spec-key">{{ s.spec_gross_weight_label | escape }}</span>
+                    <span class="pb__spec-value">{{ gross_weight | round: 3 }} g</span>
+                  </div>
+                {%- endif -%}
+                {%- for n in (1..3) -%}
+                  {%- assign key = 'spec_' | append: n | append: '_label' -%}
+                  {%- assign value = 'spec_' | append: n | append: '_value' -%}
+                  {%- if s[key] != blank and s[value] != blank -%}
+                    <div class="pb__spec">
+                      <span class="pb__spec-key">{{ s[key] | escape }}</span>
+                      <span class="pb__spec-value">{{ s[value] | escape }}</span>
+                    </div>
+                  {%- endif -%}
+                {%- endfor -%}
+              </div>
+            {%- endif -%}
+
+            <div class="pb__panel" role="tabpanel" data-pb-panel="breakup">
+              {%- if s.show_variant_title and product.has_only_default_variant == false -%}
+                <div class="pb__for">
+                  {{- s.variant_prefix | escape }} <strong>{{ variant.title | escape }}</strong>
+                </div>
+              {%- endif -%}
+              {%- for row in breakup.rows -%}
+                {%- assign probe = ',' | append: row.key | append: ',' -%}
+                {%- if hidden contains probe -%}
+                  {%- continue -%}
+                {%- endif -%}
+                {%- if row.key == 'tax' and s.show_subtotal -%}
+                  <div class="pb__line" role="presentation"></div>
+                  <div class="pb__row pb__row--subtotal">
+                    <div class="pb__name">{{ s.subtotal_label | escape }}</div>
+                    <div class="pb__value">{{ subtotal | times: 100 | round | money }}</div>
+                  </div>
+                {%- endif -%}
+                {%- liquid
+                  assign name = row.label
+                  assign badge = ''
+                  assign note = ''
+                  case row.key
+                    when 'metal'
+                      assign row_karat = row.label | split: 'K ' | first | plus: 0
+                      if row_karat > 0 and s.purity_badge
+                        assign badge = row.label | split: ' ' | first
+                        assign name = row.label | remove_first: badge | strip
+                      endif
+                      if s.metal_label != blank
+                        assign name = s.metal_label
+                      endif
+                      if colour != '' and row_karat > 0
+                        assign colour_lower = colour | downcase
+                        assign name_lower = name | downcase
+                        if colour_lower contains name_lower
+                          assign name = colour
+                        else
+                          assign name = colour | append: ' ' | append: name
+                        endif
+                      endif
+                      if s.show_weight and row.detail.weight
+                        capture note
+                          echo row.detail.weight | append: ' g'
+                          if row.detail.rate
+                            assign rate_money = row.detail.rate | times: 100 | money
+                            echo ' × ' | append: rate_money | append: '/g'
+                          endif
+                        endcapture
+                      else
+                        assign note = s.metal_note
+                      endif
+                    when 'diamond', 'moissanite', 'gemstone'
+                      if row.key == 'diamond' and s.diamond_label != blank
+                        assign name = s.diamond_label
+                      endif
+                      if row.key == 'gemstone' and s.gemstone_label != blank
+                        assign name = s.gemstone_label
+                      endif
+                      if row.detail.carats and s.show_carats
+                        assign note = row.detail.carats | append: ' ct'
+                      endif
+                    when 'making'
+                      if s.making_label != blank
+                        assign name = s.making_label
+                      endif
+                      assign note = s.making_note
+                    when 'diamond_discount', 'making_discount'
+                      assign note = s.discount_note
+                    when 'size'
+                      if s.size_label != blank
+                        assign name = s.size_label
+                      endif
+                      assign note = s.size_note
+                    when 'other'
+                      if s.other_label != blank
+                        assign name = s.other_label
+                      endif
+                    when 'tax'
+                      assign badge = s.tax_badge
+                      assign note = s.tax_note
+                  endcase
+                  unless s.show_notes
+                    assign note = ''
+                  endunless
+                  assign amount = row.amount
+                  if forloop.index0 == fold_index
+                    assign amount = amount | plus: folded
+                  endif
+                  assign amount_cents = amount | times: 100 | round
+                -%}
+                  <div class="pb__row{% if amount < 0 %} pb__row--discount{% endif %}">
+                    <div>
+                      <div class="pb__head">
+                        <span class="pb__name">{{ name | escape }}</span>
+                        {%- if badge != blank -%}
+                          <span class="pb__badge">{{ badge | escape }}</span>
+                        {%- endif -%}
+                      </div>
+                      {%- if note != blank -%}
+                        <div class="pb__note">{{ note | escape }}</div>
+                      {%- endif -%}
+                    </div>
+                    <div class="pb__value">
+                      {%- if amount_cents < 0 -%}
+                        &minus;{{ amount_cents | abs | money }}
+                      {%- else -%}
+                        {{ amount_cents | money }}
+                      {%- endif -%}
+                    </div>
+                  </div>
+              {%- endfor -%}
+
+              {%- if s.show_total -%}
+              <div class="pb__total">
+                <div>
+                  <div class="pb__name">{{ s.total_label | escape }}</div>
+                  {%- if s.total_note != blank -%}
+                    <div class="pb__note">{{ s.total_note | escape }}</div>
+                  {%- endif -%}
+                </div>
+                <div class="pb__total-value">{{ variant.price | money }}</div>
+              </div>
+              {%- endif -%}
+
+              {%- if s.footnote != blank -%}
+                <div class="pb__footnote">
+                  <span aria-hidden="true">&#9432;</span>
+                  <span>{{ s.footnote | escape }}</span>
+                </div>
+              {%- endif -%}
+            </div>
+          {%- if layout == 'accordion' -%}
+            </details>
+          {%- else -%}
+            </div>
+          {%- endif -%}
+        </div>
+      {%- endif -%}
+    {%- endfor -%}
+  </div>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Price breakup",
+  "target": "section",
+  "stylesheet": "price-breakup.css",
+  "javascript": "price-breakup.js",
+  "enabled_on": {
+    "templates": ["product"]
+  },
+  "settings": [
+    {
+      "type": "header",
+      "content": "Layout"
+    },
+    {
+      "type": "select",
+      "id": "layout",
+      "label": "Style",
+      "options": [
+        { "value": "tabs", "label": "Tabs: price details and price breakup" },
+        { "value": "card", "label": "Breakup only" },
+        { "value": "accordion", "label": "Breakup that opens and closes" }
+      ],
+      "default": "tabs"
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Breakup heading or tab name",
+      "default": "Price breakup"
+    },
+    {
+      "type": "text",
+      "id": "details_label",
+      "label": "Details tab name",
+      "default": "Price details",
+      "info": "Tabs style only"
+    },
+    {
+      "type": "select",
+      "id": "default_tab",
+      "label": "Tab shown first",
+      "options": [
+        { "value": "details", "label": "Price details" },
+        { "value": "breakup", "label": "Price breakup" }
+      ],
+      "default": "breakup"
+    },
+    {
+      "type": "checkbox",
+      "id": "open",
+      "label": "Start open",
+      "info": "For the style that opens and closes",
+      "default": true
+    },
+    {
+      "type": "header",
+      "content": "Price details tab"
+    },
+    {
+      "type": "checkbox",
+      "id": "spec_purity",
+      "label": "Show metal purity",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "spec_purity_label",
+      "label": "Purity label",
+      "default": "Metal purity"
+    },
+    {
+      "type": "checkbox",
+      "id": "spec_metal_weight",
+      "label": "Show metal weight",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "spec_metal_weight_label",
+      "label": "Metal weight label",
+      "default": "Metal weight"
+    },
+    {
+      "type": "checkbox",
+      "id": "spec_diamond",
+      "label": "Show diamond weight",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "spec_diamond_label",
+      "label": "Diamond weight label",
+      "default": "Diamond weight"
+    },
+    {
+      "type": "checkbox",
+      "id": "spec_gross_weight",
+      "label": "Show gross weight",
+      "info": "Metal weight plus stones (1 ct = 0.2 g)",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "spec_gross_weight_label",
+      "label": "Gross weight label",
+      "default": "Gross weight"
+    },
+    {
+      "type": "text",
+      "id": "spec_1_label",
+      "label": "Extra detail 1 label",
+      "default": "Hallmark"
+    },
+    {
+      "type": "text",
+      "id": "spec_1_value",
+      "label": "Extra detail 1 value",
+      "default": "BIS hallmarked"
+    },
+    {
+      "type": "text",
+      "id": "spec_2_label",
+      "label": "Extra detail 2 label"
+    },
+    {
+      "type": "text",
+      "id": "spec_2_value",
+      "label": "Extra detail 2 value"
+    },
+    {
+      "type": "text",
+      "id": "spec_3_label",
+      "label": "Extra detail 3 label"
+    },
+    {
+      "type": "text",
+      "id": "spec_3_value",
+      "label": "Extra detail 3 value"
+    },
+    {
+      "type": "header",
+      "content": "What to show in the breakup"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_variant_title",
+      "label": "Variant name at the top",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "variant_prefix",
+      "label": "Text before the variant name",
+      "default": "Breakup for"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_metal",
+      "label": "Metal",
+      "info": "A hidden row's amount is added to making charges, so the rows always add up to the price.",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_stones",
+      "label": "Diamonds and gemstones",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_making",
+      "label": "Making charges",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_discounts",
+      "label": "Discounts",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_size",
+      "label": "Size charge",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_other",
+      "label": "Other charges",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_subtotal",
+      "label": "Subtotal before tax",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_tax",
+      "label": "Tax",
+      "info": "When hidden, the total still includes tax.",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_total",
+      "label": "Total",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_notes",
+      "label": "Small notes under each row",
+      "default": true
+    },
+    {
+      "type": "header",
+      "content": "Row names and notes"
+    },
+    {
+      "type": "text",
+      "id": "metal_label",
+      "label": "Metal name",
+      "info": "Leave names blank to use the ones set in the app.",
+      "placeholder": "Gold"
+    },
+    {
+      "type": "checkbox",
+      "id": "metal_colour",
+      "label": "Add the variant's colour to the metal name",
+      "info": "For example Yellow Gold",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "purity_badge",
+      "label": "Show purity as a badge",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_weight",
+      "label": "Show weight and rate under the metal",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "metal_note",
+      "label": "Metal note",
+      "info": "Used when weight and rate are hidden",
+      "default": "At today's metal rate"
+    },
+    {
+      "type": "text",
+      "id": "diamond_label",
+      "label": "Diamond name",
+      "placeholder": "Diamonds"
+    },
+    {
+      "type": "text",
+      "id": "gemstone_label",
+      "label": "Gemstone name",
+      "placeholder": "Gemstones"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_carats",
+      "label": "Show carats under stones",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "making_label",
+      "label": "Making charges name",
+      "placeholder": "Making charges"
+    },
+    {
+      "type": "text",
+      "id": "making_note",
+      "label": "Making charges note",
+      "default": "Crafting and finishing"
+    },
+    {
+      "type": "text",
+      "id": "discount_note",
+      "label": "Discount note"
+    },
+    {
+      "type": "text",
+      "id": "size_label",
+      "label": "Size charge name",
+      "placeholder": "Size charge"
+    },
+    {
+      "type": "text",
+      "id": "size_note",
+      "label": "Size charge note"
+    },
+    {
+      "type": "text",
+      "id": "other_label",
+      "label": "Other charges name",
+      "placeholder": "Other charges"
+    },
+    {
+      "type": "text",
+      "id": "subtotal_label",
+      "label": "Subtotal name",
+      "default": "Subtotal"
+    },
+    {
+      "type": "text",
+      "id": "tax_badge",
+      "label": "Tax badge",
+      "default": "Tax"
+    },
+    {
+      "type": "text",
+      "id": "tax_note",
+      "label": "Tax note",
+      "default": "Government tax on jewellery"
+    },
+    {
+      "type": "text",
+      "id": "total_label",
+      "label": "Total name",
+      "default": "Total price"
+    },
+    {
+      "type": "text",
+      "id": "total_note",
+      "label": "Total note",
+      "default": "Metal + making + stones + tax"
+    },
+    {
+      "type": "text",
+      "id": "footnote",
+      "label": "Note at the bottom",
+      "default": "Prices change with live metal rates."
+    },
+    {
+      "type": "header",
+      "content": "Colours"
+    },
+    {
+      "type": "color",
+      "id": "accent_color",
+      "label": "Selected tab",
+      "default": "#c77d89"
+    },
+    {
+      "type": "color",
+      "id": "accent_text_color",
+      "label": "Selected tab text",
+      "default": "#ffffff"
+    },
+    {
+      "type": "color",
+      "id": "tabs_background",
+      "label": "Tab bar",
+      "default": "#f4f1ee"
+    },
+    {
+      "type": "color",
+      "id": "text_color",
+      "label": "Text",
+      "default": "#1f1f1f"
+    },
+    {
+      "type": "color",
+      "id": "muted_color",
+      "label": "Notes and labels",
+      "default": "#767676"
+    },
+    {
+      "type": "color",
+      "id": "badge_background",
+      "label": "Badge",
+      "default": "#f6e9eb"
+    },
+    {
+      "type": "color",
+      "id": "badge_text_color",
+      "label": "Badge text",
+      "default": "#9e5563"
+    },
+    {
+      "type": "color",
+      "id": "discount_color",
+      "label": "Discounts",
+      "default": "#2e7d4f"
+    },
+    {
+      "type": "color",
+      "id": "line_color",
+      "label": "Borders and lines",
+      "default": "#e6e1dc"
+    },
+    {
+      "type": "color",
+      "id": "card_background",
+      "label": "Background",
+      "default": "#ffffff"
+    },
+    {
+      "type": "color",
+      "id": "total_background",
+      "label": "Total background",
+      "default": "#ffffff"
+    },
+    {
+      "type": "header",
+      "content": "Size and spacing"
+    },
+    {
+      "type": "range",
+      "id": "font_size",
+      "label": "Text size",
+      "min": 11,
+      "max": 20,
+      "step": 1,
+      "unit": "px",
+      "default": 14
+    },
+    {
+      "type": "range",
+      "id": "total_font_size",
+      "label": "Total size",
+      "min": 14,
+      "max": 32,
+      "step": 1,
+      "unit": "px",
+      "default": 20
+    },
+    {
+      "type": "checkbox",
+      "id": "show_border",
+      "label": "Show border",
+      "default": true
+    },
+    {
+      "type": "range",
+      "id": "radius",
+      "label": "Corner roundness",
+      "min": 0,
+      "max": 24,
+      "step": 1,
+      "unit": "px",
+      "default": 16
+    },
+    {
+      "type": "range",
+      "id": "padding",
+      "label": "Inner spacing",
+      "min": 0,
+      "max": 32,
+      "step": 2,
+      "unit": "px",
+      "default": 20
+    },
+    {
+      "type": "range",
+      "id": "row_spacing",
+      "label": "Row spacing",
+      "min": 4,
+      "max": 24,
+      "step": 1,
+      "unit": "px",
+      "default": 12
+    },
+    {
+      "type": "range",
+      "id": "margin_top",
+      "label": "Space above",
+      "min": 0,
+      "max": 48,
+      "step": 2,
+      "unit": "px",
+      "default": 12
+    },
+    {
+      "type": "range",
+      "id": "margin_bottom",
+      "label": "Space below",
+      "min": 0,
+      "max": 48,
+      "step": 2,
+      "unit": "px",
+      "default": 12
+    }
+  ]
+}
+{% endschema %}

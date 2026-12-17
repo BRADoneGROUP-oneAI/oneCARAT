@@ -1,0 +1,70 @@
+{% comment %}
+  Shows the rates from the last price update. Hidden when a shopper is browsing
+  in another currency, because the rates are in the store's own currency.
+{% endcomment %}
+{%- assign data = app.metafields.rates.current.value -%}
+{%- if data.rates.size > 0 and data.currency == cart.currency.iso_code -%}
+  {%- assign grams = block.settings.grams | times: 1 -%}
+  <div
+    class="metal-price-bar"
+    style="--metal-price-bar-background: {{ block.settings.background_color }}; --metal-price-bar-text: {{ block.settings.text_color }};"
+    role="region"
+    aria-label="{{ 'metal_price_bar.label' | t }}"
+    {{ block.shopify_attributes }}
+  >
+    <ul class="metal-price-bar__list">
+      {%- for item in data.rates -%}
+        <li class="metal-price-bar__item">
+          <span class="metal-price-bar__metal">{{ item.label | escape }}</span>
+          <span>{{ item.rate | times: grams | times: 100 | money }}/{% if grams > 1 %}{{ grams }}{% endif %}g</span>
+        </li>
+      {%- endfor -%}
+      {%- if block.settings.show_updated -%}
+        <li class="metal-price-bar__item metal-price-bar__updated">
+          {{ 'metal_price_bar.updated' | t }}
+          {{ data.updatedAt | time_tag: format: 'date_at_time' }}
+        </li>
+      {%- endif -%}
+    </ul>
+  </div>
+{%- elsif request.design_mode -%}
+  <p {{ block.shopify_attributes }}>{{ 'metal_price_bar.empty' | t }}</p>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Metal price bar",
+  "target": "section",
+  "stylesheet": "metal-price-bar.css",
+  "settings": [
+    {
+      "type": "select",
+      "id": "grams",
+      "label": "Show the rate for",
+      "options": [
+        { "value": "1", "label": "1 gram" },
+        { "value": "10", "label": "10 grams" }
+      ],
+      "default": "1"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_updated",
+      "label": "Show when rates were updated",
+      "default": true
+    },
+    {
+      "type": "color",
+      "id": "background_color",
+      "label": "Background",
+      "default": "#1f1f1f"
+    },
+    {
+      "type": "color",
+      "id": "text_color",
+      "label": "Text",
+      "default": "#ffffff"
+    }
+  ]
+}
+{% endschema %}

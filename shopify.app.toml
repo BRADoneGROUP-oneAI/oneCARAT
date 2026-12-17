@@ -1,0 +1,50 @@
+# Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
+
+client_id = "aac45b45a9dbd69ebe85d2738aab6da8"
+name = "oneCARAT Live Price Automator"
+application_url = "https://example.com"
+embedded = true
+
+[access_scopes]
+# Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
+scopes = "write_products"
+
+[network_access]
+# Outside servers the storefront blocks contact. None: they only use data and
+# files served by Shopify. Update this if a block starts calling another server.
+allowed_sources = [ ]
+
+[variant.metafields.app.price_breakup]
+type = "json"
+name = "Price breakup"
+description = "How the current price is made up. Shown on product pages."
+
+  [variant.metafields.app.price_breakup.access]
+  admin = "merchant_read"
+  storefront = "public_read"
+
+[webhooks]
+api_version = "2027-01"
+
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/app/uninstalled"
+  topics = [ "app/uninstalled" ]
+
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/app/scopes_update"
+  topics = [ "app/scopes_update" ]
+
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/products/delete"
+  topics = [ "products/delete" ]
+  include_fields = [ "id" ]
+
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/compliance"
+  compliance_topics = [ "customers/data_request", "customers/redact", "shop/redact" ]
+
+[auth]
+redirect_urls = [ "https://example.com/api/auth" ]
+
+[build]
+automatically_update_urls_on_dev = true

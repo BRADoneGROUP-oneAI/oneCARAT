@@ -1,0 +1,180 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// Note that some adapters may set a maximum length for the String type by default, please ensure your strings are long
+// enough when changing adapters.
+// See https://www.prisma.io/docs/orm/reference/prisma-schema-reference#string for more information
+datasource db {
+  provider = "sqlite"
+  url      = "file:dev.sqlite"
+}
+
+model Session {
+  id            String    @id
+  shop          String
+  state         String
+  isOnline      Boolean   @default(false)
+  scope         String?
+  expires       DateTime?
+  accessToken   String
+  userId        BigInt?
+  firstName     String?
+  lastName      String?
+  email         String?
+  accountOwner  Boolean   @default(false)
+  locale        String?
+  collaborator  Boolean?  @default(false)
+  emailVerified Boolean?  @default(false)
+  refreshToken        String?
+  refreshTokenExpires DateTime?
+}
+
+// One row per store. `settings` holds everything the merchant can change.
+model Shop {
+  shop            String    @id
+  shopGid         String?
+  name            String?
+  currency        String
+  timezone        String    @default("UTC")
+  settings        Json
+  // Rates used in the last update, e.g. { "gold24": 12775, "silver": 165 }
+  currentRates    Json
+  ratesUpdatedAt  DateTime?
+  autoEnabled     Boolean   @default(false)
+  intervalMinutes Int       @default(120)
+  nextRunAt       DateTime?
+  // Why automatic updates are on hold, shown on the dashboard
+  pausedReason    String?
+  plan            String?
+  planCheckedAt   DateTime?
+  // Only one job runs per store at a time
+  lockToken       String?
+  lockedUntil     DateTime?
+  uninstalledAt   DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([autoEnabled, nextRunAt])
+}
+
+// A saved metals.dev response, shared by every store.
+model RateSnapshot {
+  id         Int      @id @default(autoincrement())
+  base       String
+  metals     Json
+  currencies Json
+  ratesAt    DateTime
+  fetchedAt  DateTime @default(now())
+
+  @@index([fetchedAt])
+}
+
+model Stone {
+  id        Int      @id @default(autoincrement())
+  shop      String
+  code      String
+  title     String
+  type      String
+  clarity   String   @default("")
+  color     String   @default("")
+  shape     String   @default("")
+  // [{ "from": 0.01, "to": 0.2, "price": 25000 }] price per carat
+  slabs     Json
+  updatedAt DateTime @updatedAt
+
+  @@unique([shop, code])
+}
+
+// Counts per product so the product list can show and filter by status.
+model ProductStatus {
+  shop       String
+  productId  String
+  title      String
+  variants   Int      @default(0)
+  configured Int      @default(0)
+  updatedAt  DateTime @updatedAt
+
+  @@id([shop, productId])
+  @@index([shop, title])
+}
+
+// Pricing details for one variant.
+model VariantSetup {
+  shop          String
+  variantId     String
+  productId     String
+  variantTitle  String   @default("")
+  sku           String   @default("")
+  setup         Json
+  ready         Boolean  @default(false)
+  // The breakup last sent to Shopify, to skip variants that did not change
+  lastBreakup   String?
+  updatedAt     DateTime @updatedAt
+
+  @@id([shop, variantId])
+  @@index([shop, productId])
+  @@index([shop, ready, productId])
+}
+
+// Long-running work: price updates, undo, export and import.
+model Job {
+  id         String    @id @default(cuid())
+  shop       String
+  type       String
+  trigger    String    @default("manual")
+  status     String    @default("queued")
+  attempts   Int       @default(0)
+  progress   Int       @default(0)
+  total      Int       @default(0)
+  message    String?
+  params     Json
+  result     Json?
+  rates      Json?
+  file       Bytes?
+  fileName   String?
+  createdAt  DateTime  @default(now())
+  startedAt  DateTime?
+  finishedAt DateTime?
+  changes    PriceChange[]
+
+  @@index([shop, type, createdAt])
+  @@index([status, createdAt])
+}
+
+// The price before and after, so an update can be undone.
+model PriceChange {
+  id           Int     @id @default(autoincrement())
+  jobId        String
+  job          Job     @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  shop         String
+  productId    String
+  variantId    String
+  oldPrice     String
+  newPrice     String
+  oldCompareAt String?
+  newCompareAt String?
+  oldBreakup   String?
+
+  @@index([jobId, productId])
+}
+
+// Prices that rise with ring size, set on the product page. A variant's size
+// is read from Shopify each time, never stored here.
+model SizeRule {
+  shop      String
+  productId String
+  option    String
+  start     Float
+  step      Float
+  // "same" or "lower": what sizes below `start` do
+  smaller   String   @default("same")
+  // Price every size from the starting size's details
+  fromStart Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+
+  @@id([shop, productId])
+}

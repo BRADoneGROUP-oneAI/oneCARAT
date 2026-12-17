@@ -1,0 +1,10 @@
+{
+  "price_breakup": {
+    "total": "Total"
+  },
+  "metal_price_bar": {
+    "label": "Metal prices",
+    "updated": "Updated",
+    "empty": "Metal prices show here after your first price update."
+  }
+}

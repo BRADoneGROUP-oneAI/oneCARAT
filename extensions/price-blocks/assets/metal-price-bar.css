@@ -1,0 +1,25 @@
+.metal-price-bar {
+  background: var(--metal-price-bar-background);
+  color: var(--metal-price-bar-text);
+  font-size: 0.875rem;
+}
+
+.metal-price-bar__list {
+  display: flex;
+  gap: 0.5em 2em;
+  justify-content: safe center;
+  list-style: none;
+  margin: 0;
+  overflow-x: auto;
+  padding: 0.6em 1em;
+  white-space: nowrap;
+}
+
+.metal-price-bar__metal {
+  font-weight: 600;
+  margin-inline-end: 0.35em;
+}
+
+.metal-price-bar__updated {
+  opacity: 0.75;
+}

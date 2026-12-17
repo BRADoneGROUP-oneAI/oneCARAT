@@ -1,0 +1,82 @@
+import "../env.server.js";
+import db from "../db.server.js";
+import { PLANS } from "../lib/plans.js";
+
+const CACHE_MINUTES = 5;
+const GRACE_DAYS = 3;
+
+// Plans are sold through Shopify App Pricing. Until these four values are set
+// at launch, every store gets all features so the app can be tested.
+const config = () => ({
+  token: process.env.SHOPIFY_PARTNER_API_ACCESS_TOKEN,
+  orgId: process.env.SHOPIFY_PARTNER_ORG_ID,
+  appGid: process.env.SHOPIFY_APP_GID,
+  appHandle: process.env.SHOPIFY_APP_HANDLE,
+});
+
+export function billingIsLive() {
+  return Object.values(config()).every(Boolean);
+}
+
+export function planPageUrl(shop) {
+  const store = shop.replace(".myshopify.com", "");
+  return `https://admin.shopify.com/store/${store}/charges/${config().appHandle}/pricing_plans`;
+}
+
+// The store's plan, or null when it has not chosen one.
+export async function getPlan(shopRow) {
+  if (!billingIsLive()) return PLANS.advanced;
+
+  const age = Date.now() - (shopRow.planCheckedAt?.getTime() ?? 0);
+  const saved = PLANS[shopRow.plan] ?? null;
+  if (saved && age < CACHE_MINUTES * 60 * 1000) return saved;
+
+  let plan;
+  try {
+    plan = await fetchPlan(shopRow.shopGid);
+  } catch (error) {
+    // Do not lock a paying store out because of a short outage.
+    if (saved && age < GRACE_DAYS * 86400 * 1000) return saved;
+    throw error;
+  }
+  await db.shop.update({
+    where: { shop: shopRow.shop },
+    data: { plan: plan?.id ?? null, planCheckedAt: new Date() },
+  });
+  return plan;
+}
+
+async function fetchPlan(shopGid) {
+  const { token, orgId, appGid } = config();
+  const response = await fetch(
+    `https://partners.shopify.com/${orgId}/api/2026-07/graphql.json`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Shopify-Access-Token": token,
+      },
+      body: JSON.stringify({
+        query: `query StorePlan($appId: ID!, $shopId: ID!) {
+          activeSubscription(appId: $appId, shopId: $shopId) {
+            items { handle }
+          }
+        }`,
+        variables: { appId: appGid, shopId: shopGid },
+      }),
+      signal: AbortSignal.timeout(15000),
+    },
+  );
+  const body = await response.json().catch(() => null);
+  if (!response.ok || !body || body.errors)
+    throw new Error(`Could not check the store's plan (${response.status})`);
+
+  const handles = (body.data.activeSubscription?.items ?? []).map((item) =>
+    String(item.handle).toLowerCase(),
+  );
+  return (
+    [PLANS.advanced, PLANS.basic, PLANS.starter].find((plan) =>
+      handles.some((handle) => handle.includes(plan.id)),
+    ) ?? null
+  );
+}

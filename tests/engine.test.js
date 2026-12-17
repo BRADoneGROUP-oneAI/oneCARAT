@@ -1,0 +1,669 @@
+import { after, before, beforeEach, test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { createFakeStore } from "./fake-store.js";
+import { parseSetup } from "../app/lib/setup.js";
+
+const SHOP = "test.myshopify.com";
+const folder = fs.mkdtempSync(path.join(os.tmpdir(), "metal-prices-"));
+const file = path.join(folder, "test.sqlite");
+process.env.DATABASE_URL = `file:${file.replaceAll("\\", "/")}`;
+
+// Built from the real migrations, so they are tested too.
+const raw = new DatabaseSync(file);
+for (const name of fs.readdirSync("prisma/migrations").sort()) {
+  const sql = path.join("prisma/migrations", name, "migration.sql");
+  if (fs.existsSync(sql)) raw.exec(fs.readFileSync(sql, "utf8"));
+}
+raw.close();
+
+let db, jobs, shops, setups, sheets, catalog, sizeRules, createGql;
+before(async () => {
+  db = (await import("../app/db.server.js")).default;
+  jobs = await import("../app/services/jobs.server.js");
+  shops = await import("../app/services/shop.server.js");
+  setups = await import("../app/services/setups.server.js");
+  sheets = await import("../app/services/spreadsheet.server.js");
+  catalog = await import("../app/services/catalog.server.js");
+  sizeRules = await import("../app/services/sizeRules.server.js");
+  ({ createGql } = await import("../app/services/gql.server.js"));
+});
+after(async () => {
+  await db.$disconnect();
+  fs.rmSync(folder, { recursive: true, force: true });
+});
+beforeEach(() => shops.deleteShopData(SHOP));
+
+const snapshot = (changes = {}) => ({
+  base: "INR",
+  ratesAt: new Date(),
+  metals: {
+    gold: 10745.5,
+    silver: 123.6,
+    platinum: 3783.3,
+    palladium: 2591.4,
+    ibja_gold: 12490,
+    ibja_silver: 145.9,
+    ...changes,
+  },
+  currencies: { INR: 1, USD: 92.17 },
+});
+const build = (raw) => {
+  const { setup, errors } = parseSetup(raw);
+  assert.deepEqual(errors, {});
+  return setup;
+};
+
+const RING = {
+  id: 1,
+  title: "Aria Ring",
+  variants: [
+    { id: 11, title: "18K", price: 1 },
+    { id: 12, title: "14K", price: 1, compareAtPrice: "999.00" },
+    { id: 13, title: "Silver", price: 777 },
+  ],
+};
+const CHAIN = {
+  id: 2,
+  title: "Box Chain",
+  variants: [{ id: 21, title: "22K", price: 1 }],
+};
+
+async function start(products = [RING, CHAIN]) {
+  const store = createFakeStore({ products });
+  const gql = createGql(store.admin, { wait: async () => {} });
+  const shop = await shops.loadShop({ shop: SHOP, gql });
+  return { store, gql, shop };
+}
+async function configure(productId, title, variants, rows) {
+  await setups.saveSetups({
+    shop: SHOP,
+    product: { id: `gid://shopify/Product/${productId}`, title, variants },
+    items: Object.entries(rows).map(([id, raw]) => ({
+      variantId: `gid://shopify/ProductVariant/${id}`,
+      variantTitle: id,
+      setup: build(raw),
+    })),
+  });
+}
+const setUpBoth = async () => {
+  await configure(1, "Aria Ring", 3, {
+    11: { metal: "gold", purity: 18, weight: 5.23, makingFixed: 55536 },
+    12: { metal: "gold", purity: 14, weight: 2.75, makingFixed: 25485 },
+  });
+  await configure(2, "Box Chain", 1, {
+    21: { metal: "gold", purity: 22, weight: 10 },
+  });
+};
+const run = async (store, rates = async () => snapshot()) => {
+  await jobs.runWaitingJobs({ getAdmin: async () => store.admin, rates });
+  return db.job.findFirst({
+    where: { shop: SHOP },
+    orderBy: { createdAt: "desc" },
+  });
+};
+const update = (extra = {}) =>
+  jobs.enqueueJob({ shop: SHOP, type: "update", start: false, ...extra });
+const DISHI = {
+  gold24: 12800,
+  gold22: 11733,
+  gold18: 9600,
+  gold14: 7500,
+  gold9: 4800,
+  silver: 190,
+  platinum: 5305,
+  palladium: 6150,
+};
+
+test("a manual update sets the right prices and leaves everything else alone", async () => {
+  const { store } = await start();
+  await setUpBoth();
+  await update({ rates: DISHI });
+  const job = await run(store);
+  assert.equal(job.status, "done", job.message);
+  assert.equal(store.price(11), 108916);
+  assert.equal(store.price(12), 47493);
+  assert.equal(store.price(13), 777); // not set up
+  assert.equal(
+    store.variants.get("gid://shopify/ProductVariant/12").compareAtPrice,
+    "999.00",
+  );
+  assert.equal(
+    store.variants.get("gid://shopify/ProductVariant/11").breakup.price,
+    108916,
+  );
+  assert.deepEqual((await shops.findShop(SHOP)).currentRates, DISHI);
+  assert.equal(store.installation["rates.current"].rates[0].rate, 12800);
+
+  store.calls.length = 0;
+  await update({ rates: DISHI });
+  const again = await run(store);
+  assert.equal(again.result.unchanged, 3);
+  assert.equal(store.count("UpdateVariantPrices"), 0); // nothing sent twice
+});
+
+test("a purity switched on later follows the saved 24K rate", async () => {
+  const { store, gql } = await start();
+  await setUpBoth();
+  await update({ rates: { ...DISHI } });
+  await run(store);
+
+  let shop = await shops.findShop(SHOP);
+  const purities = {
+    ...shop.settings.purities,
+    21: { enabled: true, percent: 87.5 },
+  };
+  await shops.saveSettings(shop, { purities });
+  shop = await shops.loadShop({ shop: SHOP, gql });
+  assert.equal(shop.currentRates.gold21, 11200);
+  assert.equal(shop.currentRates.gold18, DISHI.gold18);
+
+  await configure(2, "Box Chain", 1, {
+    21: { metal: "gold", purity: 21, weight: 10 },
+  });
+  await update({ params: { productIds: ["gid://shopify/Product/2"] } });
+  const job = await run(store);
+  assert.equal(job.status, "done", job.message);
+  assert.equal(job.result.issues?.length ?? 0, 0);
+});
+
+test("undo puts prices and rates back, but not prices changed since", async () => {
+  const { store } = await start();
+  await setUpBoth();
+  await update({ rates: DISHI });
+  await run(store);
+  await db.shop.update({ where: { shop: SHOP }, data: { autoEnabled: true } });
+  await update({ rates: { ...DISHI, gold18: 1, gold14: 2, gold22: 3 } });
+  const bad = await run(store);
+  assert.notEqual(store.price(11), 108916);
+  store.variants.get("gid://shopify/ProductVariant/21").price = "5555.00"; // edited by hand
+
+  assert.equal((await jobs.undoableJob(SHOP)).id, bad.id);
+  await jobs.enqueueJob({
+    shop: SHOP,
+    type: "undo",
+    params: { jobId: bad.id },
+    start: false,
+  });
+  const job = await run(store);
+  assert.match(job.message, /2 prices put back, 1 left alone/);
+  assert.equal(store.price(11), 108916);
+  assert.equal(store.price(12), 47493);
+  assert.equal(store.price(21), 5555);
+  assert.equal(
+    store.variants.get("gid://shopify/ProductVariant/11").breakup.price,
+    108916,
+  );
+  const shop = await shops.findShop(SHOP);
+  assert.deepEqual(shop.currentRates, DISHI);
+  assert.match(shop.pausedReason, /on hold/); // so automation can't redo it
+  assert.equal(await jobs.undoableJob(SHOP), null);
+});
+
+test("automatic updates run on time and keep locked rates", async () => {
+  const { store, shop } = await start();
+  await setUpBoth();
+  await shops.saveSettings(shop, { lockedRates: { gold24: 12800 } });
+  const due = new Date(Date.now() - 1000);
+  await db.shop.update({
+    where: { shop: SHOP },
+    data: { autoEnabled: true, nextRunAt: due },
+  });
+  await jobs.queueDueStores();
+  await jobs.queueDueStores(); // a second server asking at the same moment
+  assert.equal(await db.job.count({ where: { shop: SHOP } }), 1);
+  const job = await run(store);
+  assert.equal(job.trigger, "auto");
+  assert.equal(job.status, "done", job.message);
+  assert.equal((await shops.findShop(SHOP)).currentRates.gold24, 12800);
+  assert.equal(store.price(11), Math.round((9600 * 5.23 + 55536) * 1.03));
+  assert.ok((await shops.findShop(SHOP)).nextRunAt > new Date());
+});
+
+test("a strange rate stops automatic updates until a person confirms", async () => {
+  const { store } = await start();
+  await setUpBoth();
+  await update({ rates: DISHI });
+  await run(store);
+  const crash = async () => snapshot({ ibja_gold: 6000 });
+  await update({ trigger: "auto" });
+  const job = await run(store, crash);
+  assert.equal(job.status, "review");
+  assert.equal(store.price(11), 108916);
+  assert.match((await shops.findShop(SHOP)).pausedReason, /moved down/);
+  await update({ trigger: "auto", params: { acceptMove: true } });
+  assert.equal((await run(store, crash)).status, "done");
+  assert.notEqual(store.price(11), 108916);
+  assert.equal((await shops.findShop(SHOP)).pausedReason, null);
+});
+
+test("no rate, or metals.dev being down, changes nothing and tries again later", async () => {
+  const { store } = await start();
+  await setUpBoth();
+  for (const rates of [
+    async () => snapshot({ ibja_gold: null }),
+    async () => {
+      throw new Error("Could not reach metals.dev for live rates.");
+    },
+  ]) {
+    await update({ trigger: "auto" });
+    const job = await run(store, rates);
+    assert.equal(job.status, "skipped");
+    assert.equal(store.price(11), 1);
+    assert.equal((await shops.findShop(SHOP)).pausedReason, null);
+  }
+});
+
+test("one refused variant does not stop the others", async () => {
+  const { store } = await start();
+  await setUpBoth();
+  store.refuse.set("gid://shopify/ProductVariant/11", "Price is too high");
+  store.throttleNext = 3;
+  await update({ rates: DISHI });
+  const job = await jobs
+    .runWaitingJobs({
+      getAdmin: async () => ({ graphql: store.admin.graphql }),
+      rates: null,
+    })
+    .then(() => db.job.findFirst({ where: { shop: SHOP } }));
+  assert.equal(job.status, "done", job.message);
+  assert.equal(job.result.failed, 1);
+  assert.equal(job.result.issues[0].problem, "Price is too high");
+  assert.equal(store.price(11), 1);
+  assert.equal(store.price(12), 47493);
+  assert.equal(await db.priceChange.count({ where: { jobId: job.id } }), 2);
+});
+
+test("with the setting on, sizes differ only by the amount per size", async () => {
+  const option = (colour, ringSize) => ({ Colour: colour, "Ring size": ringSize });
+  const SIZED = {
+    id: 3,
+    title: "Solitaire Ring",
+    variants: [
+      { id: 31, title: "Yellow / 5", price: 1, options: option("Yellow", "5") },
+      { id: 32, title: "Yellow / 6", price: 1, options: option("Yellow", "6") },
+      { id: 33, title: "Yellow / 7", price: 1, options: option("Yellow", "7") },
+      { id: 37, title: "Rose / 7", price: 1, options: option("Rose", "7") },
+    ],
+  };
+  const { store } = await start([SIZED]);
+  const at = (weight, making) => ({ metal: "gold", purity: 14, weight, making });
+  await configure(3, "Solitaire Ring", 4, {
+    31: at(2.92, 6000),
+    32: at(3.07, 8000),
+    33: at(3.22, 8000),
+    37: at(3.22, 8000), // no Rose size 5 to take details from
+  });
+  await sizeRules.saveSizeRule({
+    shop: SHOP,
+    productId: "gid://shopify/Product/3",
+    rule: { option: "Ring size", start: 5, step: 400, smaller: "same", fromStart: true },
+  });
+  await update({ rates: DISHI });
+  const job = await run(store);
+  assert.equal(job.status, "done", job.message);
+  assert.equal(store.price(32) - store.price(31), 400);
+  assert.equal(store.price(33) - store.price(32), 400);
+  assert.equal(store.price(37), 1); // left alone
+  assert.match(job.result.issues[0].problem, /size 5/);
+});
+
+test("ring sizes are priced from the product's size rule", async () => {
+  const SIZED = {
+    id: 3,
+    title: "Solitaire Ring",
+    variants: [
+      { id: 31, title: "5", price: 1, options: { "Ring size": "5" } },
+      { id: 32, title: "6", price: 1, options: { "Ring size": "6" } },
+      { id: 33, title: "18", price: 1, options: { "Ring size": "18" } },
+      { id: 34, title: "Custom", price: 555, options: { "Ring size": "Custom" } },
+    ],
+  };
+  const { store } = await start([SIZED]);
+  const details = { metal: "gold", purity: 14, weight: 2.75, makingFixed: 25485 };
+  await configure(3, "Solitaire Ring", 4, {
+    31: details,
+    32: details,
+    33: details,
+    34: details,
+  });
+  await sizeRules.saveSizeRule({
+    shop: SHOP,
+    productId: "gid://shopify/Product/3",
+    rule: { option: "Ring size", start: 5, step: 400, smaller: "same" },
+  });
+  await update({ rates: DISHI });
+  const job = await run(store);
+  assert.equal(job.status, "done", job.message);
+  assert.equal(store.price(31), 47493);
+  assert.equal(store.price(32), 47893);
+  assert.equal(store.price(33), 52693);
+  assert.equal(store.price(34), 555); // left alone
+  assert.match(job.result.issues[0].problem, /Custom/);
+  assert.ok(
+    store.variants
+      .get("gid://shopify/ProductVariant/32")
+      .breakup.rows.some((row) => row.key === "size"),
+  );
+
+  // Removing the rule puts every size back to the base price
+  await sizeRules.saveSizeRule({
+    shop: SHOP,
+    productId: "gid://shopify/Product/3",
+    rule: null,
+  });
+  await update({ rates: DISHI });
+  await run(store);
+  assert.equal(store.price(33), 47493);
+});
+
+test("a product can be updated before the first store-wide update, from live rates", async () => {
+  const { store } = await start();
+  await setUpBoth();
+  await update({ params: { productIds: ["gid://shopify/Product/2"] } });
+  const job = await run(store);
+  assert.equal(job.status, "done", job.message);
+  // 22K from live IBJA 12,490 + 2.3% markup, 10 g, plus 3% GST
+  const rate22 = Math.round((Math.round(12490 * 1.023) * 91.667) / 100);
+  assert.equal(store.price(21), Math.round(rate22 * 10 * 1.03));
+  assert.equal(store.price(11), 1); // other products untouched
+  // The store's saved rates still wait for a store-wide update
+  assert.deepEqual((await shops.findShop(SHOP)).currentRates, {});
+});
+
+test("deleted variants are cleaned up", async () => {
+  const { store } = await start();
+  await setUpBoth();
+  store.variants.delete("gid://shopify/ProductVariant/12");
+  await update({ rates: DISHI });
+  const job = await run(store);
+  assert.equal(job.result.removed, 1);
+  assert.equal(await setups.countReady(SHOP), 2);
+  assert.equal(
+    (await db.productStatus.findFirst({ where: { title: "Aria Ring" } }))
+      .configured,
+    1,
+  );
+});
+
+test("a currency change stops updates", async () => {
+  const { store } = await start();
+  await setUpBoth();
+  store.currency = "USD";
+  await update({ rates: DISHI });
+  const job = await run(store);
+  assert.equal(job.status, "review");
+  assert.equal(store.price(11), 1);
+  const shop = await shops.findShop(SHOP);
+  assert.equal(shop.currency, "USD");
+  assert.deepEqual(shop.currentRates, {});
+});
+
+test("an interrupted job is picked up again", async () => {
+  const { store } = await start();
+  await setUpBoth();
+  const job = await update({ rates: DISHI });
+  await db.job.update({
+    where: { id: job.id },
+    data: { status: "running", attempts: 1 },
+  });
+  assert.equal((await run(store)).status, "done");
+  assert.equal(store.price(12), 47493);
+});
+
+test("export then import round-trips, with bad rows reported", async () => {
+  const { store, shop } = await start();
+  await setUpBoth();
+  await db.shop.update({
+    where: { shop: SHOP },
+    data: { currentRates: DISHI },
+  });
+  await jobs.enqueueJob({
+    shop: SHOP,
+    type: "export",
+    params: { mode: "all", guess: true },
+    start: false,
+  });
+  const exported = await run(store);
+  assert.equal(exported.result.rows, 4);
+
+  const { default: ExcelJS } = await import("exceljs");
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(Buffer.from(exported.file));
+  const sheet = book.worksheets[0];
+  const header = sheet.getRow(1).values;
+  const column = (name) => header.indexOf(name);
+  assert.equal(sheet.getRow(2).getCell(column("Gold purity")).value, "18K");
+  assert.equal(sheet.getRow(4).getCell(column("Metal")).value, "Silver"); // guessed from the title
+  sheet.getRow(4).getCell(column("Metal weight (g)")).value = 10;
+  sheet.getRow(4).getCell(column("Extra metals")).value = "Gold/18K/1";
+  sheet.getRow(5).getCell(column("Metal weight (g)")).value = "ten";
+  const { PLANS } = await import("../app/lib/plans.js");
+  const checked = await sheets.checkImport({
+    shop,
+    plan: PLANS.advanced,
+    buffer: Buffer.from(await book.xlsx.writeBuffer()),
+    fileName: "x.xlsx",
+  });
+  assert.equal(checked.job.result.good, 3);
+  assert.equal(checked.job.result.bad, 1);
+  assert.match(
+    checked.job.result.problems[0].problem,
+    /Metal weight must be a number/,
+  );
+
+  await db.job.update({
+    where: { id: checked.job.id },
+    data: { status: "queued" },
+  });
+  const last = await run(store);
+  assert.equal(last.type, "update");
+  assert.equal(last.status, "done", last.message);
+  assert.equal(store.price(13), Math.round((190 * 10 + 9600) * 1.03));
+  assert.equal(store.price(21), 1); // its row was bad, so it was left alone
+  assert.match(
+    (
+      await sheets.checkImport({
+        shop,
+        plan: PLANS.starter,
+        buffer: Buffer.from("nope"),
+        fileName: "x",
+      })
+    ).error,
+    /could not be opened/,
+  );
+});
+
+test("size pricing goes out and comes back through Excel", async () => {
+  const SIZED = {
+    id: 3,
+    title: "Solitaire Ring",
+    variants: [
+      { id: 31, title: "5", price: 1, options: { "Ring size": "5" } },
+      { id: 32, title: "6", price: 1, options: { "Ring size": "6" } },
+    ],
+  };
+  const { store, shop } = await start([SIZED, CHAIN]);
+  const details = { metal: "gold", purity: 14, weight: 2.75, makingFixed: 25485 };
+  await configure(3, "Solitaire Ring", 2, { 31: details, 32: details });
+  await configure(2, "Box Chain", 1, { 21: { metal: "gold", purity: 22, weight: 10 } });
+  await db.shop.update({ where: { shop: SHOP }, data: { currentRates: DISHI } });
+  const productId = "gid://shopify/Product/3";
+  await sizeRules.saveSizeRule({
+    shop: SHOP,
+    productId,
+    rule: {
+      option: "Ring size",
+      start: 5,
+      step: 400,
+      smaller: "same",
+      fromStart: true,
+    },
+  });
+
+  await jobs.enqueueJob({ shop: SHOP, type: "export", params: {}, start: false });
+  const exported = await run(store);
+  const { default: ExcelJS } = await import("exceljs");
+  const { PLANS } = await import("../app/lib/plans.js");
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(Buffer.from(exported.file));
+  const sheet = book.worksheets[0];
+  const header = sheet.getRow(1).values;
+  const cell = (row, name) => sheet.getRow(row).getCell(header.indexOf(name));
+  const rowOf = (variantId) =>
+    [2, 3, 4].find((row) => String(cell(row, "Variant ID").value) === variantId);
+  const [ring5, ring6, chain] = ["31", "32", "21"].map(rowOf);
+  assert.equal(cell(ring5, "Size option").value, "Ring size");
+  assert.equal(cell(ring6, "Add per size").value, 400);
+  assert.equal(cell(ring6, "Smaller sizes").value, "Same price");
+  assert.equal(cell(ring6, "Price from starting size").value, "Yes");
+  assert.equal(cell(chain, "Size option").value ?? null, null);
+
+  const importSheet = async () => {
+    const checked = await sheets.checkImport({
+      shop,
+      plan: PLANS.advanced,
+      buffer: Buffer.from(await book.xlsx.writeBuffer()),
+      fileName: "x.xlsx",
+    });
+    assert.equal(checked.job.result.bad, 0, JSON.stringify(checked.job.result));
+    await db.job.update({ where: { id: checked.job.id }, data: { status: "queued" } });
+    return run(store);
+  };
+
+  // Both rows say 500: the rule changes and prices follow
+  cell(ring5, "Add per size").value = 500;
+  cell(ring6, "Add per size").value = 500;
+  cell(ring6, "Smaller sizes").value = "Lower price";
+  cell(ring5, "Smaller sizes").value = "Lower price";
+  await importSheet();
+  assert.deepEqual(await sizeRules.getSizeRule(SHOP, productId), {
+    option: "Ring size",
+    start: 5,
+    step: 500,
+    smaller: "lower",
+    fromStart: true,
+  });
+  assert.equal(store.price(32) - store.price(31), 500);
+  assert.equal(await sizeRules.getSizeRule(SHOP, "gid://shopify/Product/2"), null);
+
+  // The rows disagree: the rule is left as it was and the import says so
+  cell(ring6, "Add per size").value = 600;
+  await importSheet();
+  const imported = await db.job.findFirst({
+    where: { shop: SHOP, type: "import" },
+    orderBy: { createdAt: "desc" },
+  });
+  assert.match(imported.message, /size pricing/i);
+  assert.equal((await sizeRules.getSizeRule(SHOP, productId)).step, 500);
+});
+
+test("export and import work with CSV files too", async () => {
+  const { store, shop } = await start();
+  await setUpBoth();
+  await db.shop.update({ where: { shop: SHOP }, data: { currentRates: DISHI } });
+  await jobs.enqueueJob({
+    shop: SHOP,
+    type: "export",
+    params: { mode: "all", guess: true, format: "csv" },
+    start: false,
+  });
+  const exported = await run(store);
+  assert.equal(exported.status, "done", exported.message);
+  assert.equal(exported.fileName, "metal-prices.csv");
+
+  const { parseCsv } = await import("../app/lib/csv.js");
+  const table = parseCsv(Buffer.from(exported.file).toString("utf8"));
+  const header = table[0];
+  assert.equal(table.length, 5); // heading and 4 variants
+  const at = (variantId) => table.find((row) => row[1] === variantId);
+  assert.equal(at("11")[header.indexOf("Gold purity")], "18K");
+
+  // Fill in the silver variant and send the file back
+  at("13")[header.indexOf("Metal weight (g)")] = "10";
+  const csv = table
+    .map((row) => row.map((value) => `"${value.replaceAll('"', '""')}"`).join(","))
+    .join("\n");
+  const { PLANS } = await import("../app/lib/plans.js");
+  const checked = await sheets.checkImport({
+    shop,
+    plan: PLANS.advanced,
+    buffer: Buffer.from(csv),
+    fileName: "metal-prices.csv",
+  });
+  assert.equal(checked.job.result.bad, 0, JSON.stringify(checked.job.result));
+  assert.equal(checked.job.result.good, 4);
+  await db.job.update({ where: { id: checked.job.id }, data: { status: "queued" } });
+  const last = await run(store);
+  assert.equal(last.status, "done", last.message);
+  assert.equal(store.price(13), Math.round(190 * 10 * 1.03));
+});
+
+test("the product list filters by status", async () => {
+  const { gql } = await start();
+  await configure(1, "Aria Ring", 3, {
+    11: { metal: "gold", purity: 18, weight: 1 },
+  });
+  await configure(2, "Box Chain", 1, {
+    21: { metal: "gold", purity: 22, weight: 10 },
+  });
+  const titles = async (options) =>
+    (await catalog.listProducts({ gql, shop: SHOP, ...options })).products.map(
+      (product) => product.title,
+    );
+  assert.deepEqual(await titles({}), ["Aria Ring", "Box Chain"]);
+  assert.deepEqual(await titles({ state: "ready" }), ["Box Chain"]);
+  assert.deepEqual(await titles({ state: "partial" }), ["Aria Ring"]);
+  assert.deepEqual(await titles({ state: "missing" }), []);
+  assert.deepEqual(await titles({ search: "box" }), ["Box Chain"]);
+});
+
+test(
+  "a store the size of Diahart updates in one go",
+  { timeout: 180000 },
+  async () => {
+    const products = Array.from({ length: 341 }, (_, p) => ({
+      id: 1000 + p,
+      title: `Product ${p}`,
+      variants: Array.from({ length: p < 204 ? 31 : 30 }, (_, v) => ({
+        id: 100000 + p * 100 + v,
+        price: 1,
+      })),
+    }));
+    const { store } = await start(products);
+    for (const product of products)
+      await configure(
+        product.id,
+        product.title,
+        product.variants.length,
+        Object.fromEntries(
+          product.variants.map((variant) => [
+            variant.id,
+            {
+              metal: "gold",
+              purity: 9,
+              weight: 4.38,
+              making: 10000,
+              diamondPrice: 33728,
+            },
+          ]),
+        ),
+      );
+    assert.equal(await setups.countReady(SHOP), 10434);
+    await update({ rates: { ...DISHI, gold9: 4791 } });
+    const began = Date.now();
+    const job = await run(store);
+    console.log(
+      `  10,434 variants: ${((Date.now() - began) / 1000).toFixed(1)}s of our own work, ${store.count("LivePrices")} reads, ${store.count("UpdateVariantPrices")} writes`,
+    );
+    assert.equal(job.result.changed, 10434);
+    assert.ok(
+      [...store.variants.values()].every(
+        (variant) => variant.price === "101468.00",
+      ),
+    );
+  },
+);
