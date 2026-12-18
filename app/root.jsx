@@ -1,4 +1,7 @@
 import { Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router";
+import brandStyles from "./brand.css?url";
+
+export const links = () => [{ rel: "stylesheet", href: brandStyles }];
 
 export default function App() {
   return (

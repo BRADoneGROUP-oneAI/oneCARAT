@@ -11,6 +11,15 @@ const SHOP = "test.myshopify.com";
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), "metal-prices-"));
 const file = path.join(folder, "test.sqlite");
 process.env.DATABASE_URL = `file:${file.replaceAll("\\", "/")}`;
+// Never reach the real Partner API from tests, even when .env has billing
+// settings. Blank values win over .env, so billing stays off here.
+for (const name of [
+  "SHOPIFY_PARTNER_API_ACCESS_TOKEN",
+  "SHOPIFY_PARTNER_ORG_ID",
+  "SHOPIFY_APP_GID",
+  "SHOPIFY_APP_HANDLE",
+])
+  process.env[name] = "";
 
 // Built from the real migrations, so they are tested too.
 const raw = new DatabaseSync(file);
