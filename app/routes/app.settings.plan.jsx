@@ -31,6 +31,11 @@ export default function Plan() {
             {used.toLocaleString("en-IN")} of{" "}
             {plan.variants.toLocaleString("en-IN")} variants set up
           </s-text>
+          <s-text color="subdued">
+            USD {plan.monthly} a month, or USD {plan.yearlyPerMonth.toFixed(2)}{" "}
+            a month billed yearly (USD {plan.yearly.toFixed(2)} a year).{" "}
+            {plan.support}.
+          </s-text>
           <s-unordered-list>
             {PLAN_FEATURES.map(([feature, label]) => (
               <s-list-item key={feature}>

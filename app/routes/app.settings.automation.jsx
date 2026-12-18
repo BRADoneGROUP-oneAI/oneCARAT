@@ -28,7 +28,7 @@ export const action = async ({ request }) => {
   if (!INTERVALS.some((option) => option.minutes === interval))
     return { problem: "Choose how often prices should update." };
   if (enabled && !plan.automation)
-    return { problem: "Automatic updates are part of the Advanced plan." };
+    return { problem: "Automatic updates are not included in your plan." };
   if (enabled && !shop.ratesUpdatedAt)
     return {
       problem:
@@ -56,7 +56,7 @@ export default function Automation() {
   return (
     <SettingsPage heading="Automatic updates">
       {!allowed ? (
-        <s-banner tone="info" heading="Part of the Advanced plan">
+        <s-banner tone="info" heading="Not included in your plan">
           You can still update prices yourself from the dashboard.
         </s-banner>
       ) : null}

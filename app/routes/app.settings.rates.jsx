@@ -138,7 +138,7 @@ export default function Rates() {
                 </s-stack>
               ) : (
                 <s-text color="subdued">
-                  Lowest rates are part of the Advanced plan.
+                  Lowest rates are not included in your plan.
                 </s-text>
               )}
             </s-section>

@@ -1,6 +1,6 @@
 import "../env.server.js";
 import db from "../db.server.js";
-import { PLANS } from "../lib/plans.js";
+import { PLAN_ORDER, PLANS } from "../lib/plans.js";
 
 const CACHE_MINUTES = 5;
 const GRACE_DAYS = 3;
@@ -25,7 +25,7 @@ export function planPageUrl(shop) {
 
 // The store's plan, or null when it has not chosen one.
 export async function getPlan(shopRow) {
-  if (!billingIsLive()) return PLANS.advanced;
+  if (!billingIsLive()) return PLANS.scale;
 
   const age = Date.now() - (shopRow.planCheckedAt?.getTime() ?? 0);
   const saved = PLANS[shopRow.plan] ?? null;
@@ -75,7 +75,7 @@ async function fetchPlan(shopGid) {
     String(item.handle).toLowerCase(),
   );
   return (
-    [PLANS.advanced, PLANS.basic, PLANS.starter].find((plan) =>
+    PLAN_ORDER.find((plan) =>
       handles.some((handle) => handle.includes(plan.id)),
     ) ?? null
   );

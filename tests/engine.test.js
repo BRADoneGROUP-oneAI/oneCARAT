@@ -440,7 +440,7 @@ async function interruptedUpdate(store, failAfterWrite = false) {
     runPriceUpdate({
       job,
       shop: await shops.findShop(SHOP),
-      plan: (await import("../app/lib/plans.js")).PLANS.advanced,
+      plan: (await import("../app/lib/plans.js")).PLANS.scale,
       gql,
       getSnapshot: async () => snapshot(),
       progress: (data) => db.job.update({ where: { id: job.id }, data }),
@@ -522,7 +522,7 @@ test("replay after committing rates retains the original undo baseline and chang
     job,
     shop: await shops.findShop(SHOP),
     gql,
-    plan: (await import("../app/lib/plans.js")).PLANS.advanced,
+    plan: (await import("../app/lib/plans.js")).PLANS.scale,
     progress: (data) => db.job.update({ where: { id: job.id }, data }),
   });
   assert.deepEqual((await shops.findShop(SHOP)).currentRates, DISHI);
@@ -758,7 +758,7 @@ test("export then import round-trips, with bad rows reported", async () => {
   const { PLANS } = await import("../app/lib/plans.js");
   const checked = await sheets.checkImport({
     shop,
-    plan: PLANS.advanced,
+    plan: PLANS.scale,
     buffer: Buffer.from(await book.xlsx.writeBuffer()),
     fileName: "x.xlsx",
   });
@@ -856,7 +856,7 @@ test("size pricing goes out and comes back through Excel", async () => {
   const importSheet = async () => {
     const checked = await sheets.checkImport({
       shop,
-      plan: PLANS.advanced,
+      plan: PLANS.scale,
       buffer: Buffer.from(await book.xlsx.writeBuffer()),
       fileName: "x.xlsx",
     });
@@ -932,7 +932,7 @@ test("export and import work with CSV files too", async () => {
   const { PLANS } = await import("../app/lib/plans.js");
   const checked = await sheets.checkImport({
     shop,
-    plan: PLANS.advanced,
+    plan: PLANS.scale,
     buffer: Buffer.from(csv),
     fileName: "metal-prices.csv",
   });

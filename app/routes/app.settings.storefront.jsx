@@ -80,7 +80,7 @@ export default function Storefront() {
           </s-stack>
           {hasBreakup ? null : (
             <s-text color="subdued">
-              The price breakup is part of the Basic plan.
+              The price breakup is not included in your plan.
             </s-text>
           )}
         </s-stack>

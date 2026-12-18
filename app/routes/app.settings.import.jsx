@@ -32,7 +32,7 @@ export const action = async ({ request }) => {
   const { shop, plan } = await appContext(request);
   if (!plan.spreadsheet)
     return {
-      problem: "Excel and CSV import and export are part of the Basic plan.",
+      problem: "Excel and CSV import and export are not included in your plan.",
     };
   const form = await request.formData();
   const read = (name) =>
@@ -108,7 +108,7 @@ export default function ImportExport() {
   if (!allowed)
     return (
       <SettingsPage heading="Excel and CSV import and export">
-        <s-banner tone="info" heading="Part of the Basic plan">
+        <s-banner tone="info" heading="Not included in your plan">
           Change plan to set up variants with Excel or CSV.
         </s-banner>
       </SettingsPage>

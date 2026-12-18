@@ -1,7 +1,7 @@
 # Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
 
 client_id = "aac45b45a9dbd69ebe85d2738aab6da8"
-name = "oneCARAT Live Price Automator"
+name = "oneCARAT"
 application_url = "https://onecarat.bradonegroup.com"
 embedded = true
 
