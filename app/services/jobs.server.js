@@ -217,10 +217,38 @@ async function runJob(job, { getAdmin, rates }) {
     }
   } catch (error) {
     console.error(`Job ${job.id} (${job.type}) failed`, error);
+    const saved = await db.job.findUnique({
+      where: { id: job.id },
+      select: { result: true, params: true },
+    });
+    const execution = saved?.params?.execution;
+    const changed =
+      job.type === "update"
+        ? await db.priceChange.count({
+            where: { jobId: job.id, status: "applied", priceChanged: true },
+          })
+        : 0;
     outcome = {
       status: "failed",
       message:
-        "Something went wrong. Nothing else was changed. Try again in a few minutes.",
+        "This job could not finish. Some prices may already have changed. Check the history before trying again or undoing the update.",
+      ...(job.type === "update"
+        ? {
+            result: {
+              ...(execution
+                ? {
+                    wholeStore: execution.wholeStore,
+                    previousRates: execution.previousRates,
+                    previousRatesUpdatedAt: execution.previousRatesUpdatedAt,
+                    ratesCommitted: false,
+                  }
+                : {}),
+              ...saved?.result,
+              changed,
+              partial: true,
+            },
+          }
+        : {}),
     };
   }
 
@@ -283,15 +311,19 @@ async function tidyHistory(shop) {
 // has been undone already.
 export async function undoableJob(shop) {
   const job = await db.job.findFirst({
-    where: { shop, type: { in: ["update", "undo"] }, status: "done" },
+    where: { shop, type: "update", status: { notIn: ["queued", "running"] } },
     orderBy: { createdAt: "desc" },
   });
-  if (
-    !job ||
-    job.type !== "update" ||
-    job.result?.undone ||
-    !job.result?.changed
-  )
-    return null;
-  return job;
+  if (!job || job.result?.undone) return null;
+  const changed = await db.priceChange.count({
+    where: {
+      jobId: job.id,
+      shop,
+      priceChanged: true,
+      restored: false,
+      status: { in: ["applied", "pending"] },
+    },
+  });
+  if (!changed) return null;
+  return { ...job, result: { ...job.result, changed } };
 }

@@ -20,7 +20,15 @@ for (const name of fs.readdirSync("prisma/migrations").sort()) {
 }
 raw.close();
 
-let db, jobs, shops, setups, sheets, catalog, sizeRules, createGql;
+let db,
+  jobs,
+  shops,
+  setups,
+  sheets,
+  catalog,
+  sizeRules,
+  createGql,
+  runPriceUpdate;
 before(async () => {
   db = (await import("../app/db.server.js")).default;
   jobs = await import("../app/services/jobs.server.js");
@@ -30,6 +38,7 @@ before(async () => {
   catalog = await import("../app/services/catalog.server.js");
   sizeRules = await import("../app/services/sizeRules.server.js");
   ({ createGql } = await import("../app/services/gql.server.js"));
+  ({ runPriceUpdate } = await import("../app/services/priceUpdate.server.js"));
 });
 after(async () => {
   await db.$disconnect();
@@ -198,7 +207,8 @@ test("undo puts prices and rates back, but not prices changed since", async () =
     108916,
   );
   const shop = await shops.findShop(SHOP);
-  assert.deepEqual(shop.currentRates, DISHI);
+  assert.deepEqual(shop.currentRates, {}); // partial undo has no single store-wide rate
+  assert.deepEqual(store.installation["rates.current"].rates, []);
   assert.match(shop.pausedReason, /on hold/); // so automation can't redo it
   assert.equal(await jobs.undoableJob(SHOP), null);
 });
@@ -274,11 +284,294 @@ test("one refused variant does not stop the others", async () => {
   assert.equal(job.result.issues[0].problem, "Price is too high");
   assert.equal(store.price(11), 1);
   assert.equal(store.price(12), 47493);
-  assert.equal(await db.priceChange.count({ where: { jobId: job.id } }), 2);
+  assert.equal(
+    await db.priceChange.count({ where: { jobId: job.id, status: "applied" } }),
+    2,
+  );
+  assert.equal(
+    await db.priceChange.count({ where: { jobId: job.id, status: "failed" } }),
+    1,
+  );
+});
+
+const undo = (jobId) =>
+  jobs.enqueueJob({
+    shop: SHOP,
+    type: "undo",
+    params: { jobId },
+    start: false,
+  });
+const variant = (store, id = 11) =>
+  store.variants.get(`gid://shopify/ProductVariant/${id}`);
+
+test("undo preserves a merchant's later compare-at edit", async () => {
+  const { store, shop } = await start();
+  await shops.saveSettings(shop, { manageCompareAt: true });
+  await configure(1, "Aria Ring", 3, {
+    11: { metal: "gold", purity: 18, weight: 1, compareAtPct: 20 },
+  });
+  await update({ rates: DISHI });
+  const source = await run(store);
+  const price = store.price(11);
+  variant(store).compareAtPrice = "99999.00";
+  await undo(source.id);
+  const result = await run(store);
+  assert.equal(result.result.left, 1);
+  assert.equal(store.price(11), price);
+  assert.equal(variant(store).compareAtPrice, "99999.00");
+});
+
+test("undo restores the selling price without touching an unmanaged compare-at field", async () => {
+  const { store } = await start();
+  await setUpBoth();
+  await update({ rates: DISHI });
+  const source = await run(store);
+  variant(store).compareAtPrice = "99999.00";
+  await undo(source.id);
+  assert.equal((await run(store)).status, "done");
+  assert.equal(store.price(11), 1);
+  assert.equal(variant(store).compareAtPrice, "99999.00");
+});
+
+test("undoing the first update removes introduced breakups and clears rates and timestamp", async () => {
+  const { store } = await start();
+  await setUpBoth();
+  await update({ rates: DISHI });
+  const source = await run(store);
+  await undo(source.id);
+  assert.equal((await run(store)).status, "done");
+  assert.equal(store.price(11), 1);
+  assert.equal(variant(store).breakup, null);
+  assert.equal(variant(store, 12).breakup, null);
+  const shop = await shops.findShop(SHOP);
+  assert.deepEqual(shop.currentRates, {});
+  assert.equal(shop.ratesUpdatedAt, null);
+  assert.deepEqual(store.installation["rates.current"].rates, []);
+});
+
+test("a completely refused update leaves the applied rates, timestamp and price bar unchanged", async () => {
+  const { store } = await start();
+  await setUpBoth();
+  await update({ rates: DISHI });
+  await run(store);
+  const before = await shops.findShop(SHOP);
+  const bar = structuredClone(store.installation["rates.current"]);
+  for (const id of [11, 12, 21])
+    store.refuse.set(variant(store, id).id, "Refused");
+  await update({
+    rates: { ...DISHI, gold18: 9000, gold14: 7000, gold22: 11000 },
+  });
+  const result = await run(store);
+  assert.equal(result.status, "failed");
+  assert.equal(result.result.ratesCommitted, false);
+  assert.equal(result.result.changed, 0);
+  const after = await shops.findShop(SHOP);
+  assert.deepEqual(after.currentRates, before.currentRates);
+  assert.deepEqual(after.ratesUpdatedAt, before.ratesUpdatedAt);
+  assert.deepEqual(store.installation["rates.current"], bar);
+  assert.equal(await jobs.undoableJob(SHOP), null);
+});
+
+test("a partly applied update keeps the baseline, hides the global bar and pauses automation", async () => {
+  const { store } = await start();
+  await setUpBoth();
+  await update({ rates: DISHI });
+  await run(store);
+  const before = await shops.findShop(SHOP);
+  await db.shop.update({ where: { shop: SHOP }, data: { autoEnabled: true } });
+  store.refuse.set(variant(store).id, "Refused");
+  await update({
+    rates: { ...DISHI, gold18: 9000, gold14: 7000, gold22: 11000 },
+  });
+  const result = await run(store);
+  assert.equal(result.result.changed, 2);
+  assert.equal(result.result.failed, 1);
+  assert.equal(result.result.partial, true);
+  assert.equal(result.result.ratesCommitted, false);
+  const after = await shops.findShop(SHOP);
+  assert.deepEqual(after.currentRates, before.currentRates);
+  assert.deepEqual(after.ratesUpdatedAt, before.ratesUpdatedAt);
+  assert.match(after.pausedReason, /could not be updated/);
+  assert.deepEqual(store.installation["rates.current"].rates, []);
+  assert.equal((await jobs.undoableJob(SHOP)).id, result.id);
+});
+
+test("a refused undo stays available and succeeds when retried", async () => {
+  const { store } = await start();
+  await setUpBoth();
+  await update({ rates: DISHI });
+  const source = await run(store);
+  for (const id of [11, 12, 21])
+    store.refuse.set(variant(store, id).id, "Refused");
+  await undo(source.id);
+  assert.equal((await run(store)).status, "failed");
+  assert.equal(
+    (await db.job.findUnique({ where: { id: source.id } })).result.undone,
+    false,
+  );
+  assert.equal((await jobs.undoableJob(SHOP)).id, source.id);
+  assert.deepEqual((await shops.findShop(SHOP)).currentRates, DISHI);
+  store.refuse.clear();
+  await undo(source.id);
+  assert.equal((await run(store)).status, "done");
+  assert.equal(store.price(11), 1);
+  assert.equal(await jobs.undoableJob(SHOP), null);
+});
+
+async function interruptedUpdate(store, failAfterWrite = false) {
+  const queued = await update({ trigger: "auto" });
+  const job = await db.job.update({
+    where: { id: queued.id },
+    data: { status: "running", attempts: 1 },
+  });
+  const gql = createGql(
+    {
+      graphql: async (query, options) => {
+        if (query.includes("mutation UpdateVariantPrices")) {
+          if (failAfterWrite) await store.admin.graphql(query, options);
+          throw new Error("Simulated interruption");
+        }
+        return store.admin.graphql(query, options);
+      },
+    },
+    { wait: async () => {} },
+  );
+  await assert.rejects(
+    runPriceUpdate({
+      job,
+      shop: await shops.findShop(SHOP),
+      plan: (await import("../app/lib/plans.js")).PLANS.advanced,
+      gql,
+      getSnapshot: async () => snapshot(),
+      progress: (data) => db.job.update({ where: { id: job.id }, data }),
+    }),
+    /Simulated interruption/,
+  );
+  return job;
+}
+
+test("restart reconciles a successful but unacknowledged write without losing undo", async () => {
+  const { store } = await start();
+  await configure(1, "Aria Ring", 3, {
+    11: { metal: "gold", purity: 18, weight: 1 },
+  });
+  const interrupted = await interruptedUpdate(store, true);
+  const target = store.price(11);
+  const writes = store.count("UpdateVariantPrices");
+  const result = await run(store, async () => {
+    throw new Error("must use frozen rates");
+  });
+  assert.equal(result.id, interrupted.id);
+  assert.equal(result.status, "done");
+  assert.equal(result.result.changed, 1);
+  assert.equal(store.price(11), target);
+  assert.equal(store.count("UpdateVariantPrices"), writes);
+  assert.equal(await db.priceChange.count({ where: { jobId: result.id } }), 1);
+  assert.equal((await jobs.undoableJob(SHOP)).id, result.id);
+  await undo(result.id);
+  assert.equal((await run(store)).status, "done");
+  assert.equal(store.price(11), 1);
+  assert.deepEqual((await shops.findShop(SHOP)).currentRates, {});
+});
+
+test("restart uses the frozen target even when setup and market rates change", async () => {
+  const { store } = await start();
+  await configure(1, "Aria Ring", 3, {
+    11: { metal: "gold", purity: 18, weight: 1 },
+  });
+  const interrupted = await interruptedUpdate(store);
+  const intended = await db.priceChange.findFirst({
+    where: { jobId: interrupted.id },
+  });
+  await configure(1, "Aria Ring", 3, {
+    11: { metal: "gold", purity: 18, weight: 50 },
+  });
+  const result = await run(store, async () => {
+    throw new Error("must use frozen rates");
+  });
+  assert.equal(result.status, "done");
+  assert.equal(store.price(11), Number(intended.newPrice));
+  assert.equal(result.result.changed, 1);
+});
+
+test("restart preserves edits made after a job was prepared", async () => {
+  const { store } = await start();
+  await configure(1, "Aria Ring", 3, {
+    11: { metal: "gold", purity: 18, weight: 1 },
+  });
+  await interruptedUpdate(store);
+  variant(store).price = "5555.00";
+  const result = await run(store);
+  assert.equal(result.status, "failed");
+  assert.equal(store.price(11), 5555);
+  assert.match(result.result.issues[0].problem, /changed after/);
+  assert.deepEqual((await shops.findShop(SHOP)).currentRates, {});
+});
+
+test("replay after committing rates retains the original undo baseline and change count", async () => {
+  const { store, gql } = await start();
+  await configure(1, "Aria Ring", 3, {
+    11: { metal: "gold", purity: 18, weight: 1 },
+  });
+  const queued = await update({ rates: DISHI });
+  const job = await db.job.update({
+    where: { id: queued.id },
+    data: { status: "running", attempts: 1 },
+  });
+  await runPriceUpdate({
+    job,
+    shop: await shops.findShop(SHOP),
+    gql,
+    plan: (await import("../app/lib/plans.js")).PLANS.advanced,
+    progress: (data) => db.job.update({ where: { id: job.id }, data }),
+  });
+  assert.deepEqual((await shops.findShop(SHOP)).currentRates, DISHI);
+  const recovered = await run(store);
+  assert.equal(recovered.result.changed, 1);
+  assert.deepEqual(recovered.result.previousRates, {});
+  assert.equal((await jobs.undoableJob(SHOP)).id, recovered.id);
+  await undo(recovered.id);
+  await run(store);
+  assert.equal(store.price(11), 1);
+  assert.deepEqual((await shops.findShop(SHOP)).currentRates, {});
+});
+
+test("breakup deletion can be retried after undo has already restored the selling price", async () => {
+  const { store } = await start();
+  await configure(1, "Aria Ring", 3, {
+    11: { metal: "gold", purity: 18, weight: 1 },
+  });
+  await update({ rates: DISHI });
+  const source = await run(store);
+  const normal = store.admin.graphql;
+  store.admin.graphql = async (query, options) => {
+    if (query.includes("mutation DeletePriceBreakups"))
+      return new Response(
+        JSON.stringify({
+          data: {
+            metafieldsDelete: { userErrors: [{ message: "Try again" }] },
+          },
+        }),
+      );
+    return normal(query, options);
+  };
+  await undo(source.id);
+  assert.equal((await run(store)).status, "failed");
+  assert.equal(store.price(11), 1);
+  assert.ok(variant(store).breakup);
+  assert.equal((await jobs.undoableJob(SHOP)).id, source.id);
+  store.admin.graphql = normal;
+  await undo(source.id);
+  assert.equal((await run(store)).status, "done");
+  assert.equal(variant(store).breakup, null);
+  assert.deepEqual((await shops.findShop(SHOP)).currentRates, {});
 });
 
 test("with the setting on, sizes differ only by the amount per size", async () => {
-  const option = (colour, ringSize) => ({ Colour: colour, "Ring size": ringSize });
+  const option = (colour, ringSize) => ({
+    Colour: colour,
+    "Ring size": ringSize,
+  });
   const SIZED = {
     id: 3,
     title: "Solitaire Ring",
@@ -290,7 +583,12 @@ test("with the setting on, sizes differ only by the amount per size", async () =
     ],
   };
   const { store } = await start([SIZED]);
-  const at = (weight, making) => ({ metal: "gold", purity: 14, weight, making });
+  const at = (weight, making) => ({
+    metal: "gold",
+    purity: 14,
+    weight,
+    making,
+  });
   await configure(3, "Solitaire Ring", 4, {
     31: at(2.92, 6000),
     32: at(3.07, 8000),
@@ -300,7 +598,13 @@ test("with the setting on, sizes differ only by the amount per size", async () =
   await sizeRules.saveSizeRule({
     shop: SHOP,
     productId: "gid://shopify/Product/3",
-    rule: { option: "Ring size", start: 5, step: 400, smaller: "same", fromStart: true },
+    rule: {
+      option: "Ring size",
+      start: 5,
+      step: 400,
+      smaller: "same",
+      fromStart: true,
+    },
   });
   await update({ rates: DISHI });
   const job = await run(store);
@@ -319,11 +623,21 @@ test("ring sizes are priced from the product's size rule", async () => {
       { id: 31, title: "5", price: 1, options: { "Ring size": "5" } },
       { id: 32, title: "6", price: 1, options: { "Ring size": "6" } },
       { id: 33, title: "18", price: 1, options: { "Ring size": "18" } },
-      { id: 34, title: "Custom", price: 555, options: { "Ring size": "Custom" } },
+      {
+        id: 34,
+        title: "Custom",
+        price: 555,
+        options: { "Ring size": "Custom" },
+      },
     ],
   };
   const { store } = await start([SIZED]);
-  const details = { metal: "gold", purity: 14, weight: 2.75, makingFixed: 25485 };
+  const details = {
+    metal: "gold",
+    purity: 14,
+    weight: 2.75,
+    makingFixed: 25485,
+  };
   await configure(3, "Solitaire Ring", 4, {
     31: details,
     32: details,
@@ -487,10 +801,20 @@ test("size pricing goes out and comes back through Excel", async () => {
     ],
   };
   const { store, shop } = await start([SIZED, CHAIN]);
-  const details = { metal: "gold", purity: 14, weight: 2.75, makingFixed: 25485 };
+  const details = {
+    metal: "gold",
+    purity: 14,
+    weight: 2.75,
+    makingFixed: 25485,
+  };
   await configure(3, "Solitaire Ring", 2, { 31: details, 32: details });
-  await configure(2, "Box Chain", 1, { 21: { metal: "gold", purity: 22, weight: 10 } });
-  await db.shop.update({ where: { shop: SHOP }, data: { currentRates: DISHI } });
+  await configure(2, "Box Chain", 1, {
+    21: { metal: "gold", purity: 22, weight: 10 },
+  });
+  await db.shop.update({
+    where: { shop: SHOP },
+    data: { currentRates: DISHI },
+  });
   const productId = "gid://shopify/Product/3";
   await sizeRules.saveSizeRule({
     shop: SHOP,
@@ -504,7 +828,12 @@ test("size pricing goes out and comes back through Excel", async () => {
     },
   });
 
-  await jobs.enqueueJob({ shop: SHOP, type: "export", params: {}, start: false });
+  await jobs.enqueueJob({
+    shop: SHOP,
+    type: "export",
+    params: {},
+    start: false,
+  });
   const exported = await run(store);
   const { default: ExcelJS } = await import("exceljs");
   const { PLANS } = await import("../app/lib/plans.js");
@@ -514,7 +843,9 @@ test("size pricing goes out and comes back through Excel", async () => {
   const header = sheet.getRow(1).values;
   const cell = (row, name) => sheet.getRow(row).getCell(header.indexOf(name));
   const rowOf = (variantId) =>
-    [2, 3, 4].find((row) => String(cell(row, "Variant ID").value) === variantId);
+    [2, 3, 4].find(
+      (row) => String(cell(row, "Variant ID").value) === variantId,
+    );
   const [ring5, ring6, chain] = ["31", "32", "21"].map(rowOf);
   assert.equal(cell(ring5, "Size option").value, "Ring size");
   assert.equal(cell(ring6, "Add per size").value, 400);
@@ -530,7 +861,10 @@ test("size pricing goes out and comes back through Excel", async () => {
       fileName: "x.xlsx",
     });
     assert.equal(checked.job.result.bad, 0, JSON.stringify(checked.job.result));
-    await db.job.update({ where: { id: checked.job.id }, data: { status: "queued" } });
+    await db.job.update({
+      where: { id: checked.job.id },
+      data: { status: "queued" },
+    });
     return run(store);
   };
 
@@ -548,7 +882,10 @@ test("size pricing goes out and comes back through Excel", async () => {
     fromStart: true,
   });
   assert.equal(store.price(32) - store.price(31), 500);
-  assert.equal(await sizeRules.getSizeRule(SHOP, "gid://shopify/Product/2"), null);
+  assert.equal(
+    await sizeRules.getSizeRule(SHOP, "gid://shopify/Product/2"),
+    null,
+  );
 
   // The rows disagree: the rule is left as it was and the import says so
   cell(ring6, "Add per size").value = 600;
@@ -564,7 +901,10 @@ test("size pricing goes out and comes back through Excel", async () => {
 test("export and import work with CSV files too", async () => {
   const { store, shop } = await start();
   await setUpBoth();
-  await db.shop.update({ where: { shop: SHOP }, data: { currentRates: DISHI } });
+  await db.shop.update({
+    where: { shop: SHOP },
+    data: { currentRates: DISHI },
+  });
   await jobs.enqueueJob({
     shop: SHOP,
     type: "export",
@@ -585,7 +925,9 @@ test("export and import work with CSV files too", async () => {
   // Fill in the silver variant and send the file back
   at("13")[header.indexOf("Metal weight (g)")] = "10";
   const csv = table
-    .map((row) => row.map((value) => `"${value.replaceAll('"', '""')}"`).join(","))
+    .map((row) =>
+      row.map((value) => `"${value.replaceAll('"', '""')}"`).join(","),
+    )
     .join("\n");
   const { PLANS } = await import("../app/lib/plans.js");
   const checked = await sheets.checkImport({
@@ -596,7 +938,10 @@ test("export and import work with CSV files too", async () => {
   });
   assert.equal(checked.job.result.bad, 0, JSON.stringify(checked.job.result));
   assert.equal(checked.job.result.good, 4);
-  await db.job.update({ where: { id: checked.job.id }, data: { status: "queued" } });
+  await db.job.update({
+    where: { id: checked.job.id },
+    data: { status: "queued" },
+  });
   const last = await run(store);
   assert.equal(last.status, "done", last.message);
   assert.equal(store.price(13), Math.round(190 * 10 * 1.03));

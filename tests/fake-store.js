@@ -35,6 +35,7 @@ export function createFakeStore({ currency = "INR", products = [] } = {}) {
     sku: row.sku,
     price: row.price,
     compareAtPrice: row.compareAtPrice,
+    breakup: row.breakup ? { value: JSON.stringify(row.breakup) } : null,
     selectedOptions: Object.entries(row.options).map(([name, value]) => ({
       name,
       value,
@@ -181,6 +182,13 @@ export function createFakeStore({ currency = "INR", products = [] } = {}) {
     AppInstallation: () => ({
       currentAppInstallation: { id: "gid://shopify/AppInstallation/1" },
     }),
+    DeletePriceBreakups: ({ metafields }) => {
+      for (const field of metafields) {
+        const row = store.variants.get(field.ownerId);
+        if (row) row.breakup = null;
+      }
+      return { metafieldsDelete: { userErrors: [] } };
+    },
     SaveShopRates: ({ metafields }) => {
       for (const field of metafields)
         store.installation[`${field.namespace}.${field.key}`] = JSON.parse(

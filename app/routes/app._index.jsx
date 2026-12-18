@@ -253,7 +253,9 @@ export default function Dashboard() {
             {data.ready.toLocaleString("en-IN")} of{" "}
             {data.total.toLocaleString("en-IN")} set up
           </s-text>
-          <s-link href="/app/settings/import">Set up in bulk with Excel or CSV</s-link>
+          <s-link href="/app/settings/import">
+            Set up in bulk with Excel or CSV
+          </s-link>
         </s-stack>
       </s-section>
     </s-page>
@@ -304,7 +306,7 @@ function LastUpdate({ last, undo, actions }) {
     review: "warning",
     skipped: "info",
   }[last.status];
-  const canUndo = undo?.id === last.id;
+  const canUndo = Boolean(undo);
 
   return (
     <s-banner tone={tone} heading={heading}>

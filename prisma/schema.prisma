@@ -158,8 +158,16 @@ model PriceChange {
   oldCompareAt String?
   newCompareAt String?
   oldBreakup   String?
+  newBreakup   String?
+  manageBreakup Boolean @default(false)
+  priceChanged Boolean @default(true)
+  status       String  @default("applied")
+  problem      String?
+  restored     Boolean @default(false)
+  undoStarted  Boolean @default(false)
 
   @@index([jobId, productId])
+  @@unique([jobId, variantId])
 }
 
 // Prices that rise with ring size, set on the product page. A variant's size

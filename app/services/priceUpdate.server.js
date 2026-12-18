@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import db from "../db.server.js";
 import { activeRateKeys, rateKeyLabel } from "../lib/metals.js";
 import { settingsForPlan } from "../lib/plans.js";
@@ -21,6 +22,9 @@ const LIVE_PRICES = `#graphql
         id
         price
         compareAtPrice
+        breakup: metafield(namespace: "$app", key: "price_breakup") {
+          value
+        }
         selectedOptions {
           name
           value
@@ -65,6 +69,13 @@ const SAVE_RATES = `#graphql
     }
   }`;
 
+const DELETE_BREAKUPS = `#graphql
+  mutation DeletePriceBreakups($metafields: [MetafieldIdentifierInput!]!) {
+    metafieldsDelete(metafields: $metafields) {
+      userErrors { field message }
+    }
+  }`;
+
 const chunk = (items, size) =>
   Array.from({ length: Math.ceil(items.length / size) }, (_, index) =>
     items.slice(index * size, (index + 1) * size),
@@ -87,11 +98,58 @@ const sameMoney = (a, b) =>
 
 async function inParallel(items, limit, work) {
   const queue = [...items];
+  let failure;
   await Promise.all(
     Array.from({ length: Math.min(limit, queue.length) }, async () => {
-      while (queue.length) await work(queue.shift());
+      while (queue.length && !failure) {
+        try {
+          await work(queue.shift());
+        } catch (error) {
+          failure ??= error;
+        }
+      }
     }),
   );
+  // Let in-flight writes settle before releasing the store's job lock.
+  if (failure) throw failure;
+}
+
+const breakupValue = (current) => current?.breakup?.value ?? null;
+const compareChanged = (change) =>
+  !sameMoney(change.oldCompareAt, change.newCompareAt);
+function sameBreakup(a, b) {
+  if (a === b) return true;
+  if (a == null || b == null) return false;
+  try {
+    return isDeepStrictEqual(JSON.parse(a), JSON.parse(b));
+  } catch {
+    return false;
+  }
+}
+function matchesChange(current, change, side) {
+  return (
+    Boolean(current) &&
+    sameMoney(current.price, change[`${side}Price`]) &&
+    (!compareChanged(change) ||
+      sameMoney(current.compareAtPrice, change[`${side}CompareAt`])) &&
+    (!change.manageBreakup ||
+      sameBreakup(breakupValue(current), change[`${side}Breakup`]))
+  );
+}
+
+async function deleteBreakups(gql, changes) {
+  if (!changes.length) return;
+  const { metafieldsDelete } = await gql(DELETE_BREAKUPS, {
+    metafields: changes.map((change) => ({
+      ownerId: change.variantId,
+      namespace: "$app",
+      key: "price_breakup",
+    })),
+  });
+  if (metafieldsDelete.userErrors.length)
+    throw new Error(
+      "Shopify could not remove the price breakup. Retry undo to finish restoring it.",
+    );
 }
 
 async function readLivePrices(gql, variantIds, onBatch) {
@@ -133,7 +191,7 @@ const metalsUsed = (rows) =>
 //
 // Returns { status, message, result }. Status is "done", "skipped" (nothing
 // changed, try again next time) or "review" (a person has to look first).
-export async function runPriceUpdate({
+async function preparePriceUpdate({
   job,
   shop,
   gql,
@@ -305,7 +363,10 @@ export async function runPriceUpdate({
       !sameMoney(current.price, result.price) ||
       (settings.manageCompareAt &&
         !sameMoney(current.compareAtPrice, result.compareAtPrice));
-    if (!priceChanged && (!breakup || breakup === row.lastBreakup)) {
+    if (
+      !priceChanged &&
+      (!breakup || sameBreakup(breakup, breakupValue(current)))
+    ) {
       counts.unchanged += 1;
       continue;
     }
@@ -321,110 +382,221 @@ export async function runPriceUpdate({
   done = rows.length * 2 - updates.length;
   await advance(0);
 
-  const batches = [...groupBy(updates, "productId").values()].flatMap((items) =>
-    chunk(items, WRITE_BATCH),
+  const changes = updates.map(
+    ({ row, current, result, breakup, priceChanged }) => ({
+      jobId: job.id,
+      shop: shop.shop,
+      productId: row.productId,
+      variantId: row.variantId,
+      oldPrice: current.price,
+      newPrice: money(result.price),
+      oldCompareAt: current.compareAtPrice,
+      newCompareAt: settings.manageCompareAt
+        ? result.compareAtPrice && money(result.compareAtPrice)
+        : current.compareAtPrice,
+      oldBreakup: breakupValue(current),
+      newBreakup: breakup ?? breakupValue(current),
+      manageBreakup: Boolean(breakup),
+      priceChanged,
+      status: "pending",
+    }),
   );
-  await inParallel(batches, PARALLEL_WRITES, async (batch) => {
-    const { productId } = batch[0];
-    // Saved before sending, so a crash part-way can still be undone
-    const changes = batch
-      .filter((item) => item.priceChanged)
-      .map(({ row, current, result }) => ({
-        jobId: job.id,
-        shop: shop.shop,
-        productId,
-        variantId: row.variantId,
-        oldPrice: current.price,
-        newPrice: money(result.price),
-        oldCompareAt: current.compareAtPrice,
-        newCompareAt: settings.manageCompareAt
-          ? result.compareAtPrice && money(result.compareAtPrice)
-          : current.compareAtPrice,
-        oldBreakup: row.lastBreakup,
-      }));
-    if (changes.length) await db.priceChange.createMany({ data: changes });
+  const execution = {
+    version: 1,
+    currency: shop.currency,
+    wholeStore,
+    previousRates: shop.currentRates,
+    previousRatesUpdatedAt: shop.ratesUpdatedAt?.toISOString() ?? null,
+    appliedAt: new Date().toISOString(),
+    counts,
+    issues,
+  };
+  // Freeze targets, rates and the original baseline atomically before any write.
+  await db.$transaction([
+    ...chunk(changes, 500).map((data) => db.priceChange.createMany({ data })),
+    db.job.update({
+      where: { id: job.id },
+      data: { rates, params: { ...params, execution } },
+    }),
+  ]);
+  return { execution };
+}
 
-    let failed;
-    try {
-      failed = await writePrices(
-        gql,
-        productId,
-        batch.map(({ row, result, breakup }) => ({
-          id: row.variantId,
-          price: money(result.price),
-          ...(settings.manageCompareAt
-            ? {
-                compareAtPrice:
-                  result.compareAtPrice && money(result.compareAtPrice),
-              }
-            : {}),
-          ...(breakup
-            ? {
-                metafields: [
-                  {
-                    namespace: "$app",
-                    key: "price_breakup",
-                    type: "json",
-                    value: breakup,
-                  },
-                ],
-              }
-            : {}),
-        })),
-      );
-    } catch (error) {
-      if (error instanceof Response) throw error;
-      console.error(`Price update failed for ${productId}`, error);
-      failed = new Map(
-        batch.map(({ row }) => [
-          row.variantId,
-          "Shopify did not accept the update",
-        ]),
-      );
+function journalResult(execution, changes) {
+  const counts = { ...execution.counts };
+  const issues = [...execution.issues];
+  for (const change of changes) {
+    if (change.status === "applied") {
+      if (change.priceChanged) counts.changed += 1;
+      else counts.unchanged += 1;
+    } else {
+      counts.failed += 1;
+      if (issues.length < MAX_ISSUES)
+        issues.push({
+          productId: change.productId,
+          variantId: change.variantId,
+          problem:
+            change.problem ??
+            "The update was interrupted. Check this variant before trying again.",
+        });
     }
+  }
+  return {
+    ...counts,
+    issues,
+    wholeStore: execution.wholeStore,
+    previousRates: execution.previousRates,
+    previousRatesUpdatedAt: execution.previousRatesUpdatedAt,
+    ratesCommitted: false,
+    partial: counts.failed > 0 || counts.notPriced > 0,
+  };
+}
 
-    if (failed.size) {
-      await db.priceChange.deleteMany({
-        where: { jobId: job.id, variantId: { in: [...failed.keys()] } },
+export async function runPriceUpdate(args) {
+  let { job, shop, gql, progress } = args;
+  if (!job.params?.execution) {
+    const prepared = await preparePriceUpdate(args);
+    if (!prepared.execution) return prepared;
+    job = await db.job.findUniqueOrThrow({ where: { id: job.id } });
+  } else if (await checkCurrency({ shop, gql })) {
+    return {
+      status: "review",
+      message:
+        "The store currency changed. Review your rates before updating prices.",
+    };
+  }
+  const execution = job.params.execution;
+  if (execution.currency !== shop.currency)
+    return {
+      status: "review",
+      message:
+        "This update was prepared in another currency. Start a new update after checking your rates.",
+    };
+
+  const changes = await db.priceChange.findMany({
+    where: { jobId: job.id, shop: shop.shop },
+  });
+  const pending = changes.filter((change) => change.status === "pending");
+  const live = await readLivePrices(
+    gql,
+    pending.map((change) => change.variantId),
+  );
+  const writable = [];
+  for (const change of pending) {
+    const current = live.get(change.variantId);
+    if (matchesChange(current, change, "new")) {
+      await db.priceChange.update({
+        where: { id: change.id },
+        data: { status: "applied" },
+      });
+      change.status = "applied";
+    } else if (matchesChange(current, change, "old")) writable.push(change);
+    else {
+      change.status = "conflict";
+      change.problem =
+        "Left alone because this variant changed after the update was prepared.";
+      await db.priceChange.update({
+        where: { id: change.id },
+        data: { status: change.status, problem: change.problem },
       });
     }
-    const saved = batch.filter(({ row }) => !failed.has(row.variantId));
-    await db.$transaction(
-      saved.map(({ row, breakup }) =>
-        db.variantSetup.updateMany({
-          where: { shop: shop.shop, variantId: row.variantId },
-          data: { lastBreakup: breakup },
-        }),
-      ),
+  }
+  let done = changes.length - writable.length;
+  await progress({ total: changes.length, progress: done });
+  const batches = [...groupBy(writable, "productId").values()].flatMap(
+    (items) => chunk(items, WRITE_BATCH),
+  );
+  await inParallel(batches, PARALLEL_WRITES, async (batch) => {
+    // Unknown transport outcomes stay pending, so a restart can reconcile them.
+    const failed = await writePrices(
+      gql,
+      batch[0].productId,
+      batch.map((change) => ({
+        id: change.variantId,
+        price: change.newPrice,
+        ...(compareChanged(change)
+          ? { compareAtPrice: change.newCompareAt }
+          : {}),
+        ...(change.manageBreakup
+          ? {
+              metafields: [
+                {
+                  namespace: "$app",
+                  key: "price_breakup",
+                  type: "json",
+                  value: change.newBreakup,
+                },
+              ],
+            }
+          : {}),
+      })),
     );
-    for (const { row } of batch)
-      if (failed.has(row.variantId)) report(row, failed.get(row.variantId));
-    counts.failed += failed.size;
-    for (const item of saved)
-      if (item.priceChanged) counts.changed += 1;
-      else counts.unchanged += 1;
-    await advance(batch.length);
+    await db.$transaction(
+      batch.map((change) => {
+        change.status = failed.has(change.variantId) ? "failed" : "applied";
+        change.problem = failed.get(change.variantId) ?? null;
+        return db.priceChange.update({
+          where: { id: change.id },
+          data: { status: change.status, problem: change.problem },
+        });
+      }),
+    );
+    done += batch.length;
+    await progress({ progress: done });
   });
+  const applied = changes.filter((change) => change.status === "applied");
+  await db.$transaction(
+    applied.map((change) =>
+      db.variantSetup.updateMany({
+        where: { shop: shop.shop, variantId: change.variantId },
+        data: { lastBreakup: change.newBreakup },
+      }),
+    ),
+  );
 
-  const result = { ...counts, issues, wholeStore };
-  if (wholeStore) {
-    result.previousRates = shop.currentRates;
+  const result = journalResult(execution, changes);
+  await progress({ result });
+  let message = summary(result);
+  if (execution.wholeStore && !result.partial) {
+    await publishRates({
+      gql,
+      shop,
+      rates: job.rates,
+      updatedAt: execution.appliedAt,
+    });
+    result.ratesCommitted = true;
+    await db.$transaction([
+      db.shop.update({
+        where: { shop: shop.shop },
+        data: {
+          currentRates: job.rates,
+          ratesUpdatedAt: new Date(execution.appliedAt),
+          pausedReason: null,
+        },
+      }),
+      db.job.update({ where: { id: job.id }, data: { result } }),
+    ]);
+  } else if (result.partial) {
+    if (execution.wholeStore && result.changed > 0)
+      await publishRates({ gql, shop, rates: {} });
+    message +=
+      ". Some prices could not be updated. Saved metal rates were not changed.";
     await db.shop.update({
       where: { shop: shop.shop },
       data: {
-        currentRates: rates,
-        ratesUpdatedAt: new Date(),
-        pausedReason: null,
+        pausedReason:
+          "Some prices could not be updated. Check the update history, then run a complete update before resuming automation.",
       },
     });
-    await publishRates({ gql, shop, rates });
   }
   return {
     status:
-      counts.failed && !counts.changed && !counts.unchanged ? "failed" : "done",
-    message: summary(counts),
+      result.partial && !result.changed && !result.unchanged
+        ? "failed"
+        : "done",
+    message,
     result,
-    rates,
+    rates: job.rates,
   };
 }
 
@@ -441,7 +613,12 @@ function summary({ changed, unchanged, failed, notPriced, removed }) {
 }
 
 // Saves the rates where the metal price bar on the storefront can read them.
-export async function publishRates({ gql, shop, rates }) {
+export async function publishRates({
+  gql,
+  shop,
+  rates,
+  updatedAt = new Date().toISOString(),
+}) {
   const keys = activeRateKeys(shop.settings).filter(
     (key) => shop.settings.priceBarKeys.includes(key) && rates[key] > 0,
   );
@@ -455,7 +632,7 @@ export async function publishRates({ gql, shop, rates }) {
         type: "json",
         value: JSON.stringify({
           currency: shop.currency,
-          updatedAt: new Date().toISOString(),
+          updatedAt,
           rates: keys.map((key) => ({
             key,
             label: rateKeyLabel(key),
@@ -465,11 +642,9 @@ export async function publishRates({ gql, shop, rates }) {
       },
     ],
   });
-  // The bar is a nice-to-have: prices are already right, so only log it.
   if (metafieldsSet.userErrors.length)
-    console.error(
-      "Could not save rates for the price bar",
-      metafieldsSet.userErrors,
+    throw new Error(
+      "Shopify could not publish the metal price bar. Product prices may already have changed; check history before retrying.",
     );
 }
 
@@ -481,10 +656,14 @@ export async function runUndo({ job, shop, gql, progress }) {
   });
   const changes = source
     ? await db.priceChange.findMany({
-        where: { jobId: source.id, shop: shop.shop },
+        where: {
+          jobId: source.id,
+          shop: shop.shop,
+          status: { in: ["applied", "pending"] },
+        },
       })
     : [];
-  if (!changes.length)
+  if (!changes.length || source.result?.undone)
     return {
       status: "failed",
       message: "There are no saved prices to go back to.",
@@ -501,15 +680,52 @@ export async function runUndo({ job, shop, gql, progress }) {
     changes.map((change) => change.variantId),
     advance,
   );
-  const restorable = changes.filter((change) =>
-    sameMoney(live.get(change.variantId)?.price, change.newPrice),
-  );
-  let restored = 0;
+  let undoIds = job.params.undoIds;
+  if (!undoIds) {
+    undoIds = changes
+      .filter(
+        (change) =>
+          !change.restored &&
+          (change.undoStarted ||
+            matchesChange(live.get(change.variantId), change, "new")),
+      )
+      .map((change) => change.id);
+    // Remember eligibility before sending, including across deletion retries.
+    await db.job.update({
+      where: { id: job.id },
+      data: { params: { ...job.params, undoIds } },
+    });
+  }
+  const eligible = new Set(undoIds);
+  const restorable = changes.filter((change) => {
+    if (change.restored || !eligible.has(change.id)) return false;
+    const current = live.get(change.variantId);
+    // A prior attempt may have restored prices before breakup deletion failed.
+    return (
+      current &&
+      [change.oldPrice, change.newPrice].some((value) =>
+        sameMoney(current.price, value),
+      ) &&
+      (!compareChanged(change) ||
+        [change.oldCompareAt, change.newCompareAt].some((value) =>
+          sameMoney(current.compareAtPrice, value),
+        )) &&
+      (!change.manageBreakup ||
+        [change.oldBreakup, change.newBreakup].some((value) =>
+          sameBreakup(breakupValue(current), value),
+        ))
+    );
+  });
+  let restored = changes.filter((change) => change.restored).length;
   let failedCount = 0;
   const batches = [...groupBy(restorable, "productId").values()].flatMap(
     (items) => chunk(items, WRITE_BATCH),
   );
   await inParallel(batches, PARALLEL_WRITES, async (batch) => {
+    await db.priceChange.updateMany({
+      where: { id: { in: batch.map((change) => change.id) } },
+      data: { undoStarted: true },
+    });
     const failed = await writePrices(
       gql,
       batch[0].productId,
@@ -519,7 +735,7 @@ export async function runUndo({ job, shop, gql, progress }) {
         ...(sameMoney(change.oldCompareAt, change.newCompareAt)
           ? {}
           : { compareAtPrice: change.oldCompareAt }),
-        ...(change.oldBreakup
+        ...((change.manageBreakup || change.oldBreakup) && change.oldBreakup
           ? {
               metafields: [
                 {
@@ -533,43 +749,67 @@ export async function runUndo({ job, shop, gql, progress }) {
           : {}),
       })),
     );
-    failedCount += failed.size;
-    restored += batch.length - failed.size;
-    await db.$transaction(
-      batch
-        .filter((change) => !failed.has(change.variantId))
-        .map((change) =>
-          db.variantSetup.updateMany({
-            where: { shop: shop.shop, variantId: change.variantId },
-            data: { lastBreakup: change.oldBreakup },
-          }),
-        ),
+    const saved = batch.filter((change) => !failed.has(change.variantId));
+    // Null means the metafield did not exist before the update.
+    await deleteBreakups(
+      gql,
+      saved.filter((change) => change.manageBreakup && !change.oldBreakup),
     );
+    await db.$transaction(
+      saved.flatMap((change) => [
+        db.variantSetup.updateMany({
+          where: { shop: shop.shop, variantId: change.variantId },
+          data: { lastBreakup: change.oldBreakup },
+        }),
+        db.priceChange.update({
+          where: { id: change.id },
+          data: { restored: true },
+        }),
+      ]),
+    );
+    for (const change of saved) change.restored = true;
+    failedCount += failed.size;
+    restored += saved.length;
     await advance(batch.length);
   });
 
-  const previousRates = source.result?.previousRates;
-  const hasRates = previousRates && Object.keys(previousRates).length > 0;
-  await db.shop.update({
-    where: { shop: shop.shop },
-    data: {
-      ...(hasRates ? { currentRates: previousRates } : {}),
-      // Otherwise the next automatic update would undo the undo
-      ...(shop.autoEnabled
-        ? {
-            pausedReason:
-              "You undid the last update, so automatic updates are on hold until you resume them.",
-          }
-        : {}),
-    },
-  });
-  await db.job.update({
-    where: { id: source.id },
-    data: { result: { ...source.result, undone: true } },
-  });
-  if (hasRates) await publishRates({ gql, shop, rates: previousRates });
-
-  const left = changes.length - restorable.length;
+  const left = changes.length - restored - failedCount;
+  const committedRates =
+    source.result?.ratesCommitted ??
+    Object.hasOwn(source.result ?? {}, "previousRates");
+  const previousRates = source.result?.previousRates ?? {};
+  // A partly restored store has no single applied rate; hide the global bar.
+  const restoredRates = failedCount || left ? {} : previousRates;
+  const resetRates = committedRates && restored > 0;
+  if (resetRates) await publishRates({ gql, shop, rates: restoredRates });
+  await db.$transaction([
+    db.shop.update({
+      where: { shop: shop.shop },
+      data: {
+        ...(resetRates
+          ? {
+              currentRates: restoredRates,
+              ratesUpdatedAt:
+                Object.keys(restoredRates).length &&
+                source.result?.previousRatesUpdatedAt
+                  ? new Date(source.result.previousRatesUpdatedAt)
+                  : null,
+            }
+          : {}),
+        // Otherwise the next automatic update would undo the undo
+        ...(shop.autoEnabled
+          ? {
+              pausedReason:
+                "You undid the last update, so automatic updates are on hold until you resume them.",
+            }
+          : {}),
+      },
+    }),
+    db.job.update({
+      where: { id: source.id },
+      data: { result: { ...source.result, undone: failedCount === 0 } },
+    }),
+  ]);
   return {
     status: failedCount && !restored ? "failed" : "done",
     message: [
@@ -582,6 +822,6 @@ export async function runUndo({ job, shop, gql, progress }) {
       .filter(Boolean)
       .join(", "),
     result: { changed: restored, failed: failedCount, left, wholeStore: true },
-    rates: hasRates ? previousRates : null,
+    rates: resetRates ? restoredRates : null,
   };
 }
