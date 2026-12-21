@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PLANS, planForHandle, planPoints } from "../app/lib/plans.js";
+import {
+  PLANS,
+  nextPlan,
+  planForHandle,
+  planPoints,
+} from "../app/lib/plans.js";
 
 // The handles and names below are the ones published in Shopify App Pricing.
 // Shopify does not allow them to change, so the app must match them exactly.
@@ -51,4 +56,10 @@ test("each plan lists 8 short points: limit, shared features, support", () => {
   }
   assert.equal(planPoints(PLANS.basic)[0], "Up to 25,000 variants");
   assert.equal(planPoints(PLANS.growth)[7], "Priority support");
+});
+
+test("the upgrade goes to the next bigger plan, and none from the top", () => {
+  assert.equal(nextPlan(PLANS.basic), PLANS.standard);
+  assert.equal(nextPlan(PLANS.standard), PLANS.growth);
+  assert.equal(nextPlan(PLANS.growth), null);
 });

@@ -74,6 +74,12 @@ function rules(code) {
     "color-text-critical-secondary": "#ff9b9b",
     "color-text-critical-hover": "#ffbdbd",
     "color-text-critical-active": "#ffd6d6",
+    // Polaris's warning, success, info and caution text is dark, for white
+    // cards. Lighter versions read on the dark cards.
+    "color-text-warning": "#ffc95c",
+    "color-text-caution": "#ffd96b",
+    "color-text-success": "#a8d86b",
+    "color-text-info": "#8fcbff",
   };
   const darkVars = Object.entries(dark)
     .map(([name, value]) => v(name, value))

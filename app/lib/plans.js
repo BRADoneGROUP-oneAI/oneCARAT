@@ -53,6 +53,15 @@ export function planForHandle(handle) {
   return Object.hasOwn(PLANS, key) ? PLANS[key] : null;
 }
 
+// The next bigger plan, or null on the biggest.
+export function nextPlan(plan) {
+  return (
+    Object.values(PLANS)
+      .filter((each) => each.variants > plan.variants)
+      .sort((a, b) => a.variants - b.variants)[0] ?? null
+  );
+}
+
 // What every plan includes. Shown on the plan page, and the same points go in
 // the Pricing section of the App Store listing, so keep the two in step.
 export const SHARED_POINTS = [

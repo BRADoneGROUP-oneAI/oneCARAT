@@ -6,7 +6,7 @@ import { RatesForm } from "../components/rates-form";
 import { RunningJob, on, usePolling, useToast } from "../components/ui";
 import { activeRateKeys, stoneSummary } from "../lib/metals";
 import { plural, toNumber, formatCount } from "../lib/numbers";
-import { settingsForPlan } from "../lib/plans";
+import { nextPlan, settingsForPlan } from "../lib/plans";
 import { parseTypedRates, resolveRates, withPurities } from "../lib/rates";
 import { countVariants } from "../services/catalog.server";
 import { appContext } from "../services/context.server";
@@ -76,6 +76,11 @@ export const loader = async ({ request }) => {
     undo: undo && { id: undo.id, changed: undo.result.changed },
     ready,
     total,
+    plan: {
+      label: plan.label,
+      variants: plan.variants,
+      next: nextPlan(plan)?.label ?? null,
+    },
     hasStones: plan.stones,
     stones: stones.map((stone) => ({
       id: stone.id,
@@ -228,6 +233,7 @@ export default function Dashboard() {
       />
       {data.hasStones ? <StonePrices stones={data.stones} /> : null}
 
+      <PlanSummary plan={data.plan} ready={data.ready} />
       <s-section slot="aside" heading="Automatic updates">
         <s-stack gap="base">
           <s-stack direction="inline" gap="small-200" alignItems="center">
@@ -258,6 +264,37 @@ export default function Dashboard() {
         </s-stack>
       </s-section>
     </s-page>
+  );
+}
+
+// The store's plan and how much of it is used, with a way to a bigger plan.
+function PlanSummary({ plan, ready }) {
+  const nearLimit = ready >= plan.variants * 0.9;
+  return (
+    <s-section slot="aside" heading="Your plan">
+      <s-stack gap="base">
+        <s-stack direction="inline" gap="small-200" alignItems="center">
+          <s-text type="strong">{plan.label}</s-text>
+          <s-badge tone="success">Current</s-badge>
+        </s-stack>
+        <s-text color="subdued">
+          {formatCount(ready)} of {formatCount(plan.variants)} variants used
+        </s-text>
+        {nearLimit && plan.next ? (
+          <s-text tone="warning">
+            You are close to your limit. Upgrade to set up more variants.
+          </s-text>
+        ) : null}
+        <s-stack direction="inline">
+          <s-button
+            variant={plan.next ? "primary" : "secondary"}
+            href="/app/settings/plan"
+          >
+            {plan.next ? `Upgrade to ${plan.next}` : "View plans"}
+          </s-button>
+        </s-stack>
+      </s-stack>
+    </s-section>
   );
 }
 
