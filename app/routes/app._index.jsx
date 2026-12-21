@@ -5,7 +5,7 @@ import db from "../db.server";
 import { RatesForm } from "../components/rates-form";
 import { RunningJob, on, usePolling, useToast } from "../components/ui";
 import { activeRateKeys } from "../lib/metals";
-import { plural, toNumber } from "../lib/numbers";
+import { plural, toNumber, formatCount } from "../lib/numbers";
 import { settingsForPlan } from "../lib/plans";
 import { parseTypedRates, resolveRates, withPurities } from "../lib/rates";
 import { countVariants } from "../services/catalog.server";
@@ -250,8 +250,7 @@ export default function Dashboard() {
       <s-section slot="aside" heading="Variants">
         <s-stack gap="small-200">
           <s-text>
-            {data.ready.toLocaleString("en-IN")} of{" "}
-            {data.total.toLocaleString("en-IN")} set up
+            {formatCount(data.ready)} of {formatCount(data.total)} set up
           </s-text>
           <s-link href="/app/settings/import">
             Set up in bulk with Excel or CSV

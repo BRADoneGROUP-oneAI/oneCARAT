@@ -39,5 +39,9 @@ export function formatMoney(value, currency, decimals) {
   }).format(number);
 }
 
+// Counts (variants, rows, plan limits) use international grouping, 100,000,
+// for every store. Money keeps its currency's own grouping (lakh for INR).
+export const formatCount = (count) => Number(count).toLocaleString("en-US");
+
 export const plural = (count, word) =>
-  `${count.toLocaleString("en-IN")} ${word}${count === 1 ? "" : "s"}`;
+  `${formatCount(count)} ${word}${count === 1 ? "" : "s"}`;

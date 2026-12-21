@@ -1,67 +1,9 @@
 /*
-  oneCARAT brand colours, taken from bradonegroup.com.
-
-  The page background is ours to set. Polaris draws its buttons inside its own
-  components and reads their colours from the --p-color-button-* settings
-  below, falling back to Shopify's defaults when they are not set. Those names
-  carry Polaris's version code (f4125). When Shopify ships a Polaris update
-  with a new code, buttons simply go back to Shopify's standard black until the
-  names here are updated; nothing breaks.
+  oneCARAT page background, taken from bradonegroup.com.
+  Button, text and checkbox colours are applied by app/brand-theme.js, which
+  needs to read Polaris's build code from the page first.
 */
-:root {
-  --onecarat-background: #2b2a31;
-  --onecarat-green: #87bc25;
-  --onecarat-green-hover: #7aab21;
-  --onecarat-green-active: #6c971d;
-  --onecarat-ink: #2b2a31;
-
-  --p-color-button-primary-bg-f4125: var(--onecarat-green);
-  --p-color-button-primary-bg-hover-f4125: var(--onecarat-green-hover);
-  --p-color-button-primary-bg-active-f4125: var(--onecarat-green-active);
-  --p-color-button-primary-text-f4125: var(--onecarat-ink);
-  --p-color-button-primary-text-hover-f4125: var(--onecarat-ink);
-  --p-color-button-primary-text-active-f4125: var(--onecarat-ink);
-  --p-color-button-primary-disclosure-f4125: var(--onecarat-ink);
-  --p-color-button-primary-disclosure-hover-f4125: var(--onecarat-ink);
-  --p-color-button-primary-disclosure-active-f4125: var(--onecarat-ink);
-  --p-color-button-gradient-bg-fill-f4125: none;
-  --p-shadow-button-primary-f4125: 0 -1px 0 0 rgba(0, 0, 0, 0.25) inset;
-  --p-color-bg-fill-brand-f4125: var(--onecarat-green);
-
-  /* Ticked checkboxes, radio buttons and switches: green with a dark tick. */
-  --p-color-choice-bg-checked-f4125: var(--onecarat-green);
-  --p-color-choice-bg-checked-hover-f4125: var(--onecarat-green-hover);
-  --p-color-choice-icon-f4125: var(--onecarat-ink);
-
-  /* Rounder cards, like the website's panels. */
-  --p-border-radius-container-f4125: 1.25rem;
-}
-
-/* Pill-shaped buttons, like the website. Set on buttons only, so menus and
-   fields keep their own corners. */
-s-button {
-  --p-border-radius-action-f4125: 999px;
-}
-
 html,
 body {
-  background-color: var(--onecarat-background);
-}
-
-/* Text sitting straight on the dark page (page heading, loose notes) is light.
-   Inside white cards the settings are cleared, so Polaris's dark defaults
-   apply again. */
-s-page {
-  --p-color-text-f4125: #f4f4f5;
-  --p-color-text-secondary-f4125: rgba(255, 255, 255, 0.72);
-}
-
-s-section,
-s-banner,
-s-box,
-s-modal,
-s-popover,
-s-table {
-  --p-color-text-f4125: initial;
-  --p-color-text-secondary-f4125: initial;
+  background-color: #2b2a31;
 }

@@ -3,7 +3,7 @@ import { useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { SAVED, SettingsPage } from "../components/settings-page";
 import { Fields, NumberInput, SaveForm, Select } from "../components/ui";
-import { toNumber } from "../lib/numbers";
+import { toNumber, formatCount } from "../lib/numbers";
 import { appContext } from "../services/context.server";
 import { saveSettings } from "../services/shop.server";
 
@@ -26,7 +26,7 @@ export const action = async ({ request }) => {
   for (const [name, { max }] of Object.entries(DEFAULTS)) {
     const value = toNumber(form.get(name));
     if (value !== null && !(value >= 0 && value <= max))
-      errors[name] = `Enter a number from 0 to ${max.toLocaleString("en-IN")}`;
+      errors[name] = `Enter a number from 0 to ${formatCount(max)}`;
     defaults[name] = value;
   }
   if (Object.keys(errors).length)

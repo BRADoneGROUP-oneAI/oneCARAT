@@ -5,8 +5,14 @@ import { PLAN_ORDER, PLANS } from "../lib/plans.js";
 const CACHE_MINUTES = 5;
 const GRACE_DAYS = 3;
 
-// Plans are sold through Shopify App Pricing. Until these four values are set
-// at launch, every store gets all features so the app can be tested.
+// The billing switch. While it is false, every store gets every feature and is
+// never sent to the plan page, even if the four settings below are present.
+// Turn it on only after the Starter, Growth and Scale plans are published in
+// the Partner Dashboard, then redeploy.
+export const BILLING_ON = false;
+
+// Plans are sold through Shopify App Pricing. Billing also needs these four
+// values; without them every store gets all features so the app can be tested.
 const config = () => ({
   token: process.env.SHOPIFY_PARTNER_API_ACCESS_TOKEN,
   orgId: process.env.SHOPIFY_PARTNER_ORG_ID,
@@ -15,7 +21,7 @@ const config = () => ({
 });
 
 export function billingIsLive() {
-  return Object.values(config()).every(Boolean);
+  return BILLING_ON && Object.values(config()).every(Boolean);
 }
 
 export function planPageUrl(shop) {

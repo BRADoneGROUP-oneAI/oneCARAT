@@ -61,12 +61,18 @@
           assign diamond_carats = 0
           assign purity_label = ''
           assign subtotal = 0
+          assign stone_weight_unknown = false
           for row in breakup.rows
             if row.key == 'metal'
               assign metal_weight = metal_weight | plus: row.detail.weight
               if purity_label == ''
                 assign purity_label = row.label
               endif
+            endif
+            if row.key == 'diamond' or row.key == 'moissanite' or row.key == 'gemstone'
+              unless row.detail.carats
+                assign stone_weight_unknown = true
+              endunless
             endif
             if row.detail.carats
               assign carats = carats | plus: row.detail.carats
@@ -79,6 +85,11 @@
             endif
           endfor
           assign gross_weight = carats | times: 0.2 | plus: metal_weight
+          # A stone typed in as a price only has no weight, so the gross weight
+          # would leave it out. Hide it rather than show a number that is low.
+          if stone_weight_unknown
+            assign gross_weight = 0
+          endif
           assign karat = purity_label | split: 'K ' | first | plus: 0
 
           assign hidden = ','

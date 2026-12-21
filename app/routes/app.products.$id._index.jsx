@@ -13,7 +13,7 @@ import {
 } from "../components/ui";
 import { ProductLinks } from "../components/product-links";
 import { metalLabel } from "../lib/metals";
-import { formatMoney } from "../lib/numbers";
+import { formatMoney, formatCount } from "../lib/numbers";
 import { calculatePrice } from "../lib/pricing";
 import { copySetup } from "../lib/setup";
 import {
@@ -172,7 +172,7 @@ export const action = async ({ request, params }) => {
     const added = targets.filter((variant) => !variant.ready).length;
     if ((await countReady(shop.shop)) + added > plan.variants)
       return {
-        problem: `The ${plan.label} plan covers ${plan.variants.toLocaleString("en-IN")} variants.`,
+        problem: `The ${plan.label} plan covers ${formatCount(plan.variants)} variants.`,
       };
 
     const keepMetal = form.get("keepMetal") === "true";

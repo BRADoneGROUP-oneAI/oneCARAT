@@ -22,6 +22,7 @@ import {
   stonesByCode,
 } from "../services/setups.server";
 import { getSizeRule } from "../services/sizeRules.server";
+import { formatCount } from "../lib/numbers";
 
 async function load(request, params) {
   const context = await appContext(request);
@@ -81,7 +82,7 @@ export const action = async ({ request, params }) => {
 
   if (!variant.ready && (await countReady(shop.shop)) >= plan.variants)
     return {
-      problem: `The ${plan.label} plan covers ${plan.variants.toLocaleString("en-IN")} variants.`,
+      problem: `The ${plan.label} plan covers ${formatCount(plan.variants)} variants.`,
     };
 
   await saveSetups({

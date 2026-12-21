@@ -5,6 +5,7 @@ import { PLAN_FEATURES } from "../lib/plans";
 import { appContext } from "../services/context.server";
 import { billingIsLive, planPageUrl } from "../services/plans.server";
 import { countReady } from "../services/setups.server";
+import { formatCount } from "../lib/numbers";
 
 export const loader = async ({ request }) => {
   const { shop, plan } = await appContext(request);
@@ -28,8 +29,7 @@ export default function Plan() {
       <s-section heading={`${plan.label} plan`}>
         <s-stack gap="base">
           <s-text>
-            {used.toLocaleString("en-IN")} of{" "}
-            {plan.variants.toLocaleString("en-IN")} variants set up
+            {formatCount(used)} of {formatCount(plan.variants)} variants set up
           </s-text>
           <s-text color="subdued">
             USD {plan.monthly} a month, or USD {plan.yearlyPerMonth.toFixed(2)}{" "}

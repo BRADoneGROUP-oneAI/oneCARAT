@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import db from "../db.server.js";
 import { activeRateKeys, rateKeyLabel } from "../lib/metals.js";
 import { settingsForPlan } from "../lib/plans.js";
-import { plural } from "../lib/numbers.js";
+import { plural, formatCount } from "../lib/numbers.js";
 import { calculatePrice } from "../lib/pricing.js";
 import { automaticUpdateProblem, resolveRates } from "../lib/rates.js";
 import { sizeChargeFor, startingVariant } from "../lib/sizing.js";
@@ -225,7 +225,7 @@ async function preparePriceUpdate({
   if (readyCount > plan.variants) {
     return {
       status: "review",
-      message: `The ${plan.label} plan covers ${plan.variants.toLocaleString("en-IN")} variants and you have ${readyCount.toLocaleString("en-IN")} set up. Change plan or remove some to keep updating.`,
+      message: `The ${plan.label} plan covers ${formatCount(plan.variants)} variants and you have ${formatCount(readyCount)} set up. Change plan or remove some to keep updating.`,
     };
   }
 
@@ -603,9 +603,9 @@ export async function runPriceUpdate(args) {
 function summary({ changed, unchanged, failed, notPriced, removed }) {
   return [
     `${plural(changed, "price")} changed`,
-    unchanged && `${unchanged.toLocaleString("en-IN")} already right`,
-    notPriced && `${notPriced.toLocaleString("en-IN")} could not be worked out`,
-    failed && `${failed.toLocaleString("en-IN")} refused by Shopify`,
+    unchanged && `${formatCount(unchanged)} already right`,
+    notPriced && `${formatCount(notPriced)} could not be worked out`,
+    failed && `${formatCount(failed)} refused by Shopify`,
     removed && `${plural(removed, "deleted variant")} cleaned up`,
   ]
     .filter(Boolean)
@@ -814,10 +814,8 @@ export async function runUndo({ job, shop, gql, progress }) {
     status: failedCount && !restored ? "failed" : "done",
     message: [
       `${plural(restored, "price")} put back`,
-      left &&
-        `${left.toLocaleString("en-IN")} left alone because they changed since`,
-      failedCount &&
-        `${failedCount.toLocaleString("en-IN")} refused by Shopify`,
+      left && `${formatCount(left)} left alone because they changed since`,
+      failedCount && `${formatCount(failedCount)} refused by Shopify`,
     ]
       .filter(Boolean)
       .join(", "),

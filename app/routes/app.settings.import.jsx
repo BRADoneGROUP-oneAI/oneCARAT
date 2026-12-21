@@ -12,7 +12,7 @@ import {
   usePolling,
   useToast,
 } from "../components/ui";
-import { plural } from "../lib/numbers";
+import { plural, formatCount } from "../lib/numbers";
 import { appContext } from "../services/context.server";
 import { enqueueJob, wakeWorker } from "../services/jobs.server";
 import { activeJob, recentJobs } from "../services/jobView.server";
@@ -308,8 +308,7 @@ function Import({ job, last }) {
                 )
               }
             >
-              Import {checked.result.good.toLocaleString("en-IN")} and update
-              prices
+              Import {formatCount(checked.result.good)} and update prices
             </s-button>
           ) : null}
         </s-stack>

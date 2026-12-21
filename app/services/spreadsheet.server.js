@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import db from "../db.server.js";
 import { parseCsv, toCsv } from "../lib/csv.js";
-import { plural } from "../lib/numbers.js";
+import { plural, formatCount } from "../lib/numbers.js";
 import { emptySetup, guessMetal } from "../lib/setup.js";
 import {
   COLUMNS,
@@ -263,7 +263,7 @@ export async function readSheet(buffer, { stoneCodes, fileName }) {
   if (lines.length < 2) return { error: "The sheet has no variants in it." };
   if (lines.length > MAX_ROWS)
     return {
-      error: `The sheet has more than ${MAX_ROWS.toLocaleString("en-IN")} rows. Split it into smaller files.`,
+      error: `The sheet has more than ${formatCount(MAX_ROWS)} rows. Split it into smaller files.`,
     };
 
   const [heading, ...body] = lines;
@@ -318,7 +318,7 @@ export async function checkImport({ shop, plan, buffer, fileName }) {
   for (const row of filled) if (!bad.includes(row)) existing.add(row.variantId);
   if (existing.size > plan.variants)
     return {
-      error: `This would set up ${existing.size.toLocaleString("en-IN")} variants. The ${plan.label} plan covers ${plan.variants.toLocaleString("en-IN")}.`,
+      error: `This would set up ${formatCount(existing.size)} variants. The ${plan.label} plan covers ${formatCount(plan.variants)}.`,
     };
 
   await db.job.deleteMany({
@@ -423,7 +423,7 @@ export async function runImport({ job, shop, plan, gql, progress }) {
     status: saved ? "done" : "failed",
     message: [
       `${plural(saved, "variant")} set up`,
-      unknown && `${unknown.toLocaleString("en-IN")} not found in your store`,
+      unknown && `${formatCount(unknown)} not found in your store`,
       sizeConflicts &&
         `size pricing left as it was for ${plural(sizeConflicts, "product")} whose rows disagree`,
       saved &&
