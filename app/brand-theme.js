@@ -14,6 +14,8 @@ const GREEN_ACTIVE = "#6c971d";
 const PAGE = "#2a2930";
 const DARK = "#222127";
 const INK = DARK;
+// For the "variants not set up" banners.
+const LIME = "#d3fb05";
 const TEXT = "#f4f4f5";
 const TEXT_SUBDUED = "rgba(255, 255, 255, 0.68)";
 const TEXT_FAINT = "rgba(255, 255, 255, 0.4)";
@@ -115,6 +117,26 @@ body {
   ${v("border-radius-container", "1.25rem")}
 }
 s-banner { ${reset} color-scheme: light; }
+
+/* "Variants not set up" banners: brand lime, dark text, dark buttons. */
+s-banner[data-brand="setup-gap"] {
+  ${v("color-bg-fill-warning", LIME)}
+  ${v("color-bg-surface", LIME)}
+  ${v("color-text", INK)}
+  ${v("color-text-secondary", INK)}
+  ${v("color-icon", INK)}
+  ${v("color-bg-fill-caution", INK)}
+  ${v("color-bg-fill-caution-hover", "#34333b")}
+  ${v("color-bg-fill-caution-active", "#34333b")}
+}
+s-banner[data-brand="setup-gap"] s-button {
+  ${b("variant-secondary-background", INK)}
+  ${b("variant-secondary-background-hover", "#34333b")}
+  ${b("variant-secondary-background-active", "#34333b")}
+  ${b("color", "#ffffff")}
+  ${b("color-hover", "#ffffff")}
+  ${b("color-active", "#ffffff")}
+}
 
 /* The upload box draws its own "Add files" button inside its sealed-off
    area, where the button rules above don't reach. Settings do pass in, so

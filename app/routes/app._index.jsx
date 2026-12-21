@@ -314,6 +314,7 @@ function SetupProgress({ ready, total }) {
   return (
     <s-banner
       tone="warning"
+      data-brand="setup-gap"
       heading={`${plural(missing, "variant")} not set up`}
     >
       Their prices will not follow the metal rate.

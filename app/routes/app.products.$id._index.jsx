@@ -260,6 +260,7 @@ export default function Product() {
       {ready.length < variants.length ? (
         <s-banner
           tone="warning"
+          data-brand="setup-gap"
           heading={`${variants.length - ready.length} of ${variants.length} variants not set up`}
         >
           Their prices will not follow the metal rate.
