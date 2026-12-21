@@ -85,28 +85,17 @@ export const STONE_CLARITIES = [
   "I1",
 ];
 export const CUT_GRADES = ["Ideal", "Excellent", "Very Good", "Good"];
-// Side stones are graded as a colour range and a clarity range together.
-export const SIDE_GRADES = [
-  "EF/VVS",
-  "EF/VS",
-  "FG/VS",
-  "GH/VS-SI",
-  "GH/SI",
-  "HI/SI",
-  "IJ/SI-I",
-];
-
 export function stoneKind(id) {
   return STONE_KINDS.find((kind) => kind.id === id) ?? null;
 }
 
 // The choices for one stone's details. Shown as dropdowns on the stone page
 // and used to check what is saved.
+// Main and side stones have the same details; side stones have their own
+// shapes, and also a number of stones.
 export function stoneOptions({ kind, placement }) {
-  if (placement === "side")
-    return { shape: STONE_SHAPES.side, grade: SIDE_GRADES };
   return {
-    shape: STONE_SHAPES.main,
+    shape: placement === "side" ? STONE_SHAPES.side : STONE_SHAPES.main,
     color:
       kind === "lab-grown-diamond"
         ? [...STONE_COLORS, ...FANCY_COLORS]
@@ -117,18 +106,20 @@ export function stoneOptions({ kind, placement }) {
 }
 
 // "Natural diamond · Round · G VS1 · Excellent" or "Lab-grown diamond ·
-// Side stones · Round · EF/VVS". Stones saved before kinds existed show
+// 24 side stones · Round · F VVS1". Stones saved before kinds existed show
 // their price type, such as "Diamond".
 export function stoneSummary(stone) {
   const kind =
     stoneKind(stone.kind)?.label ??
     STONE_TYPES.find((type) => type.id === stone.type)?.label ??
     stone.type;
-  const side = stone.placement === "side";
-  const grade = side
-    ? [stone.color, stone.clarity].filter(Boolean).join("/")
-    : [stone.color, stone.clarity].filter(Boolean).join(" ");
-  return [kind, side && "Side stones", stone.shape, grade, !side && stone.cut]
+  const side =
+    stone.placement === "side" &&
+    (stone.stoneCount
+      ? `${stone.stoneCount} side stone${stone.stoneCount === 1 ? "" : "s"}`
+      : "Side stones");
+  const grade = [stone.color, stone.clarity].filter(Boolean).join(" ");
+  return [kind, side, stone.shape, grade, stone.cut]
     .filter(Boolean)
     .join(" · ");
 }

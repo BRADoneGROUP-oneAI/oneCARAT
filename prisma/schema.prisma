@@ -14,21 +14,21 @@ datasource db {
 }
 
 model Session {
-  id            String    @id
-  shop          String
-  state         String
-  isOnline      Boolean   @default(false)
-  scope         String?
-  expires       DateTime?
-  accessToken   String
-  userId        BigInt?
-  firstName     String?
-  lastName      String?
-  email         String?
-  accountOwner  Boolean   @default(false)
-  locale        String?
-  collaborator  Boolean?  @default(false)
-  emailVerified Boolean?  @default(false)
+  id                  String    @id
+  shop                String
+  state               String
+  isOnline            Boolean   @default(false)
+  scope               String?
+  expires             DateTime?
+  accessToken         String
+  userId              BigInt?
+  firstName           String?
+  lastName            String?
+  email               String?
+  accountOwner        Boolean   @default(false)
+  locale              String?
+  collaborator        Boolean?  @default(false)
+  emailVerified       Boolean?  @default(false)
   refreshToken        String?
   refreshTokenExpires DateTime?
 }
@@ -74,24 +74,26 @@ model RateSnapshot {
 }
 
 model Stone {
-  id        Int      @id @default(autoincrement())
-  shop      String
-  code      String
-  title     String
+  id         Int      @id @default(autoincrement())
+  shop       String
+  code       String
+  title      String
   // How it is priced: diamond, moissanite or gemstone.
-  type      String
+  type       String
   // What it is: natural-diamond, lab-grown-diamond, moissanite,
   // cubic-zirconia or gemstone. Blank on stones saved before this existed.
-  kind      String   @default("")
-  // main or side. Side stones are graded as a range, such as "EF/VVS".
-  placement String   @default("main")
-  clarity   String   @default("")
-  color     String   @default("")
-  shape     String   @default("")
-  cut       String   @default("")
+  kind       String   @default("")
+  // main or side.
+  placement  String   @default("main")
+  // How many side stones. Blank for main stones.
+  stoneCount Int?
+  clarity    String   @default("")
+  color      String   @default("")
+  shape      String   @default("")
+  cut        String   @default("")
   // [{ "from": 0.01, "to": 0.2, "price": 25000 }] price per carat
-  slabs     Json
-  updatedAt DateTime @updatedAt
+  slabs      Json
+  updatedAt  DateTime @updatedAt
 
   @@unique([shop, code])
 }
@@ -111,16 +113,16 @@ model ProductStatus {
 
 // Pricing details for one variant.
 model VariantSetup {
-  shop          String
-  variantId     String
-  productId     String
-  variantTitle  String   @default("")
-  sku           String   @default("")
-  setup         Json
-  ready         Boolean  @default(false)
+  shop         String
+  variantId    String
+  productId    String
+  variantTitle String   @default("")
+  sku          String   @default("")
+  setup        Json
+  ready        Boolean  @default(false)
   // The breakup last sent to Shopify, to skip variants that did not change
-  lastBreakup   String?
-  updatedAt     DateTime @updatedAt
+  lastBreakup  String?
+  updatedAt    DateTime @updatedAt
 
   @@id([shop, variantId])
   @@index([shop, productId])
@@ -129,21 +131,21 @@ model VariantSetup {
 
 // Long-running work: price updates, undo, export and import.
 model Job {
-  id         String    @id @default(cuid())
+  id         String        @id @default(cuid())
   shop       String
   type       String
-  trigger    String    @default("manual")
-  status     String    @default("queued")
-  attempts   Int       @default(0)
-  progress   Int       @default(0)
-  total      Int       @default(0)
+  trigger    String        @default("manual")
+  status     String        @default("queued")
+  attempts   Int           @default(0)
+  progress   Int           @default(0)
+  total      Int           @default(0)
   message    String?
   params     Json
   result     Json?
   rates      Json?
   file       Bytes?
   fileName   String?
-  createdAt  DateTime  @default(now())
+  createdAt  DateTime      @default(now())
   startedAt  DateTime?
   finishedAt DateTime?
   changes    PriceChange[]
@@ -154,27 +156,27 @@ model Job {
 
 // The price before and after, so an update can be undone.
 model PriceChange {
-  id           Int     @id @default(autoincrement())
-  jobId        String
-  job          Job     @relation(fields: [jobId], references: [id], onDelete: Cascade)
-  shop         String
-  productId    String
-  variantId    String
-  oldPrice     String
-  newPrice     String
-  oldCompareAt String?
-  newCompareAt String?
-  oldBreakup   String?
-  newBreakup   String?
+  id            Int     @id @default(autoincrement())
+  jobId         String
+  job           Job     @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  shop          String
+  productId     String
+  variantId     String
+  oldPrice      String
+  newPrice      String
+  oldCompareAt  String?
+  newCompareAt  String?
+  oldBreakup    String?
+  newBreakup    String?
   manageBreakup Boolean @default(false)
-  priceChanged Boolean @default(true)
-  status       String  @default("applied")
-  problem      String?
-  restored     Boolean @default(false)
-  undoStarted  Boolean @default(false)
+  priceChanged  Boolean @default(true)
+  status        String  @default("applied")
+  problem       String?
+  restored      Boolean @default(false)
+  undoStarted   Boolean @default(false)
 
-  @@index([jobId, productId])
   @@unique([jobId, variantId])
+  @@index([jobId, productId])
 }
 
 // Prices that rise with ring size, set on the product page. A variant's size

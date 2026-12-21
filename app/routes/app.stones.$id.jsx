@@ -85,28 +85,19 @@ function readDetails(read, saved) {
     kind: kind?.id ?? "",
     placement,
     shape: allowed("shape", read("shape"), options.shape, "shape"),
-    color: "",
-    clarity: "",
-    cut: "",
+    color: allowed("color", read("color"), options.color, "colour"),
+    clarity: allowed("clarity", read("clarity"), options.clarity, "clarity"),
+    cut: allowed("cut", read("cut"), options.cut, "cut grade"),
+    stoneCount: null,
   };
   if (placement === "side") {
-    const grade = read("grade");
-    const savedGrade = [saved?.color, saved?.clarity].filter(Boolean).join("/");
-    if (grade && !options.grade.includes(grade) && grade !== savedGrade)
-      errors.grade = "Choose a colour and clarity from the list";
-    else if (grade) {
-      const [color, clarity = ""] = grade.split("/");
-      Object.assign(details, { color, clarity });
-    }
-  } else {
-    details.color = allowed("color", read("color"), options.color, "colour");
-    details.clarity = allowed(
-      "clarity",
-      read("clarity"),
-      options.clarity,
-      "clarity",
-    );
-    details.cut = allowed("cut", read("cut"), options.cut, "cut grade");
+    const count = toNumber(read("stoneCount"));
+    if (
+      count !== null &&
+      !(Number.isInteger(count) && count > 0 && count <= 10000)
+    )
+      errors.stoneCount = "Enter a whole number of stones, from 1 to 10,000";
+    else details.stoneCount = count;
   }
   return { details, errors };
 }
@@ -245,11 +236,7 @@ function StoneDetails({ stone, errors }) {
   const [kind, setKind] = useState(savedKind(stone));
   const [placement, setPlacement] = useState(stone?.placement ?? "main");
   const options = stoneOptions({ kind, placement });
-  // Saved grades only fit the placement they were saved for: a side stone's
-  // "EF" is not a main stone colour.
-  const same = (stone?.placement ?? "main") === placement;
-  const saved = same ? (stone ?? {}) : {};
-  const savedGrade = [saved.color, saved.clarity].filter(Boolean).join("/");
+  const saved = stone ?? {};
 
   // A dropdown of the guide's values. A value saved earlier as free text
   // stays selectable, so opening and saving an old stone never loses it.
@@ -306,15 +293,18 @@ function StoneDetails({ stone, errors }) {
         {/* Keyed so the dropdowns are rebuilt when their choices change. */}
         <Fields key={`${placement}-${kind}`}>
           {choice("shape", "Shape", options.shape, stone?.shape)}
+          {choice("color", "Colour", options.color, saved.color)}
+          {choice("clarity", "Clarity", options.clarity, saved.clarity)}
+          {choice("cut", "Cut grade", options.cut, saved.cut)}
           {placement === "side" ? (
-            choice("grade", "Colour / clarity", options.grade, savedGrade)
-          ) : (
-            <>
-              {choice("color", "Colour", options.color, saved.color)}
-              {choice("clarity", "Clarity", options.clarity, saved.clarity)}
-              {choice("cut", "Cut grade", options.cut, saved.cut)}
-            </>
-          )}
+            <NumberInput
+              label="Number of stones"
+              name="stoneCount"
+              value={stone?.stoneCount}
+              step={1}
+              error={errors.stoneCount}
+            />
+          ) : null}
         </Fields>
       </s-stack>
     </s-section>

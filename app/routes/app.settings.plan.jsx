@@ -101,7 +101,7 @@ function UsageBar({ share }) {
       style={{
         height: 8,
         borderRadius: 999,
-        background: "rgba(0, 0, 0, 0.08)",
+        background: "rgba(255, 255, 255, 0.12)",
         overflow: "hidden",
       }}
     >
@@ -111,7 +111,7 @@ function UsageBar({ share }) {
           minWidth: share > 0 ? 8 : 0,
           height: "100%",
           borderRadius: 999,
-          background: share >= 90 ? "#e51c00" : "#87bc25",
+          background: share >= 90 ? "#ff6b6b" : "#87bc25",
         }}
       />
     </div>

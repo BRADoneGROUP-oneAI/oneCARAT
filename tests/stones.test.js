@@ -35,7 +35,6 @@ test("main stones offer the guide's shapes, colours, clarities and cuts", () => 
   assert.equal(main.clarity.at(0), "FL");
   assert.equal(main.clarity.at(-1), "I1");
   assert.deepEqual(main.cut, ["Ideal", "Excellent", "Very Good", "Good"]);
-  assert.equal(main.grade, undefined);
 });
 
 test("fancy colours are only offered for lab-grown diamonds", () => {
@@ -45,21 +44,15 @@ test("fancy colours are only offered for lab-grown diamonds", () => {
   assert.ok(!natural.color.includes("Fancy Pink"));
 });
 
-test("side stones use side shapes and a combined colour/clarity grade", () => {
+test("side stones have every main stone field, with side shapes", () => {
+  const main = stoneOptions({ kind: "natural-diamond", placement: "main" });
   const side = stoneOptions({ kind: "natural-diamond", placement: "side" });
   assert.ok(side.shape.includes("Tapered Baguette"));
   assert.ok(side.shape.includes("Mixed"));
   assert.ok(!side.shape.includes("Heart"));
-  assert.deepEqual(side.grade, [
-    "EF/VVS",
-    "EF/VS",
-    "FG/VS",
-    "GH/VS-SI",
-    "GH/SI",
-    "HI/SI",
-    "IJ/SI-I",
-  ]);
-  assert.equal(side.color, undefined);
+  assert.deepEqual(side.color, main.color);
+  assert.deepEqual(side.clarity, main.clarity);
+  assert.deepEqual(side.cut, main.cut);
 });
 
 test("the stone summary reads well for new and older stones", () => {
@@ -80,12 +73,21 @@ test("the stone summary reads well for new and older stones", () => {
       kind: "lab-grown-diamond",
       type: "diamond",
       placement: "side",
-      shape: "Round",
-      color: "EF",
-      clarity: "VVS",
-      cut: "",
+      stoneCount: 24,
+      shape: "Tapered Baguette",
+      color: "F",
+      clarity: "VVS1",
+      cut: "Excellent",
     }),
-    "Lab-grown diamond · Side stones · Round · EF/VVS",
+    "Lab-grown diamond · 24 side stones · Tapered Baguette · F VVS1 · Excellent",
+  );
+  assert.equal(
+    stoneSummary({ kind: "moissanite", placement: "side", stoneCount: 1 }),
+    "Moissanite · 1 side stone",
+  );
+  assert.equal(
+    stoneSummary({ kind: "moissanite", placement: "side", stoneCount: null }),
+    "Moissanite · Side stones",
   );
   // Saved before stone types existed: no kind, free-text details.
   assert.equal(

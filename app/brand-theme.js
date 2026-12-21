@@ -1,6 +1,6 @@
 // oneCARAT brand colours for Polaris, taken from bradonegroup.com: page
-// #2a2930, dark #222127, highlight green #87bc25. Buttons follow the site:
-// green pills with dark text, and dark pills with a thin light outline.
+// #2a2930, cards and panels #222127, highlight green #87bc25. The whole app
+// is dark, and buttons are green pills with dark text, as on the site.
 //
 // Polaris draws its components inside their own sealed-off areas. They read
 // colours from settings named like --p-color-text-6e076, where the ending is
@@ -11,37 +11,76 @@
 const GREEN = "#87bc25";
 const GREEN_HOVER = "#7aab21";
 const GREEN_ACTIVE = "#6c971d";
-const LIGHT = "#2a2930";
+const PAGE = "#2a2930";
 const DARK = "#222127";
 const INK = DARK;
-const LIGHT_TEXT = "#f4f4f5";
-const LIGHT_TEXT_SUBDUED = "rgba(255, 255, 255, 0.72)";
+const TEXT = "#f4f4f5";
+const TEXT_SUBDUED = "rgba(255, 255, 255, 0.68)";
+const TEXT_FAINT = "rgba(255, 255, 255, 0.4)";
+const white = (alpha) => `rgba(255, 255, 255, ${alpha})`;
 
 function rules(code) {
   const v = (name, value) => `--p-${name}-${code}: ${value};`;
   // Polaris also reads a few button-only settings named --s-button-...
   const b = (name, value) => `--s-button-${name}-${code}: ${value};`;
-  const outline = "0 0 0 1px rgba(255, 255, 255, 0.22) inset";
-  // Text on the dark page: light. Links on the dark page: green.
-  const onDark = [
-    v("color-text", LIGHT_TEXT),
-    v("color-text-secondary", LIGHT_TEXT_SUBDUED),
-    v("color-text-tertiary", LIGHT_TEXT_SUBDUED),
-    v("color-text-link", GREEN),
-    v("color-text-link-hover", GREEN_HOVER),
-    v("color-text-link-active", GREEN_ACTIVE),
-    v("color-border-secondary", "rgba(255, 255, 255, 0.16)"),
-  ].join(" ");
-  // Back to Polaris's own colours, for content inside white cards.
-  const reset = [
-    "color-text",
-    "color-text-secondary",
-    "color-text-tertiary",
-    "color-text-link",
-    "color-text-link-hover",
-    "color-text-link-active",
-    "color-border-secondary",
-  ]
+
+  // Dark surfaces, light text and icons, faint white borders.
+  const dark = {
+    "color-bg": PAGE,
+    "color-bg-surface": DARK,
+    "color-bg-surface-hover": "#2c2b32",
+    "color-bg-surface-active": "#34333b",
+    "color-bg-surface-secondary": "#2a2930",
+    "color-bg-surface-secondary-hover": "#302f37",
+    "color-bg-surface-secondary-active": "#36353d",
+    "color-bg-surface-tertiary": "#302f37",
+    "color-bg-surface-tertiary-hover": "#36353d",
+    "color-bg-surface-tertiary-active": "#3c3b43",
+    "color-bg-surface-disabled": white(0.04),
+    "color-bg-fill": DARK,
+    "color-bg-fill-hover": "#2c2b32",
+    "color-bg-fill-active": "#34333b",
+    "color-bg-fill-selected": "#34333b",
+    "color-bg-fill-disabled": white(0.08),
+    "color-bg-fill-tertiary": white(0.08),
+    "color-bg-fill-tertiary-hover": white(0.12),
+    "color-bg-fill-tertiary-active": white(0.16),
+    "color-text": TEXT,
+    "color-text-secondary": TEXT_SUBDUED,
+    "color-text-tertiary": TEXT_SUBDUED,
+    "color-text-disabled": TEXT_FAINT,
+    "color-text-link": GREEN,
+    "color-text-link-hover": GREEN_HOVER,
+    "color-text-link-active": GREEN_ACTIVE,
+    "color-icon": TEXT,
+    "color-icon-hover": "#ffffff",
+    "color-icon-active": "#ffffff",
+    "color-icon-secondary": TEXT_SUBDUED,
+    "color-icon-secondary-hover": TEXT,
+    "color-icon-secondary-active": TEXT,
+    "color-icon-tertiary": TEXT_FAINT,
+    "color-icon-disabled": white(0.3),
+    "color-border": white(0.14),
+    "color-border-secondary": white(0.1),
+    "color-border-disabled": white(0.08),
+    "color-border-focus": GREEN,
+    "color-input-bg-surface": white(0.05),
+    "color-input-bg-surface-hover": white(0.08),
+    "color-input-bg-surface-active": white(0.1),
+    "color-input-border": white(0.24),
+    "color-input-border-hover": white(0.4),
+    "color-input-border-active": GREEN,
+    "color-text-critical": "#ff9b9b",
+    "color-text-critical-secondary": "#ff9b9b",
+    "color-text-critical-hover": "#ffbdbd",
+    "color-text-critical-active": "#ffd6d6",
+  };
+  const darkVars = Object.entries(dark)
+    .map(([name, value]) => v(name, value))
+    .join(" ");
+  // Banners keep Polaris's light tinted backgrounds, so they need its dark
+  // text back.
+  const reset = Object.keys(dark)
     .map((name) => `--p-${name}-${code}: initial;`)
     .join(" ");
 
@@ -49,23 +88,31 @@ function rules(code) {
   // specific rule, and the nearer body setting wins for everything inside.
   return `
 body {
+  color-scheme: dark;
+  ${darkVars}
   ${v("color-button-primary-bg", GREEN)}
   ${v("color-button-primary-bg-hover", GREEN_HOVER)}
   ${v("color-button-primary-bg-active", GREEN_ACTIVE)}
+  ${v("color-button-primary-bg-disabled", white(0.1))}
   ${v("color-button-primary-text", INK)}
   ${v("color-button-primary-text-hover", INK)}
   ${v("color-button-primary-text-active", INK)}
+  ${v("color-button-primary-text-disabled", TEXT_FAINT)}
   ${v("color-button-primary-disclosure", INK)}
   ${v("color-button-primary-disclosure-hover", INK)}
   ${v("color-button-primary-disclosure-active", INK)}
   ${v("color-button-gradient-bg-fill", "none")}
-  ${v("shadow-button-primary", "0 -1px 0 0 rgba(0, 0, 0, 0.25) inset")}
   ${v("color-bg-fill-brand", GREEN)}
   ${v("color-choice-bg-checked", GREEN)}
   ${v("color-choice-bg-checked-hover", GREEN_HOVER)}
   ${v("color-choice-icon", INK)}
   ${v("border-radius-container", "1.25rem")}
 }
+s-banner { ${reset} color-scheme: light; }
+
+/* Side-column sections have no card in the admin: they sit on the page. */
+s-section[slot="aside"] { ${v("color-bg-surface", "transparent")} }
+
 s-button { ${v("border-radius-action", "999px")} }
 
 /* Shape and type from the website's buttons: taller pills, more room either
@@ -73,7 +120,7 @@ s-button { ${v("border-radius-action", "999px")} }
    48px so they still fit table rows and the side column. Tertiary (text)
    and icon-only buttons keep Polaris's size, so icon buttons stay round.
    (The site also lifts buttons on hover; Polaris buttons have no box of
-   their own to move, so the glow and outline below stand in for it.) */
+   their own to move, so the glow below stands in for it.) */
 s-button:not([variant="tertiary"], :empty) {
   ${v("height-700", "2.25rem")}
   ${v("space-150", "0.5rem")}
@@ -85,60 +132,41 @@ s-button:not([variant="tertiary"], [icon], :empty) {
   ${b("padding-inline-end", "1.125rem")}
 }
 
-/* Primary: flat green, and a soft green glow on hover, as on the site. */
+/* Every regular button is a green pill with dark text, like the site's
+   "Book a free growth audit". Text, icon-only and critical buttons keep
+   their own look so they still read as different actions. */
 s-button[variant="primary"] { ${b("shadow", "none")} }
+s-button:not([variant="primary"], [variant="tertiary"], [tone="critical"], :empty) {
+  ${b("variant-secondary-background", GREEN)}
+  ${b("variant-secondary-background-hover", GREEN_HOVER)}
+  ${b("variant-secondary-background-active", GREEN_ACTIVE)}
+  ${b("variant-secondary-background-disabled", white(0.1))}
+  ${b("variant-secondary-box-shadow", "none")}
+  ${b("variant-secondary-box-shadow-active", "none")}
+  ${b("color", INK)}
+  ${b("color-hover", INK)}
+  ${b("color-active", INK)}
+}
+/* A soft green glow on hover, as on the site. */
 s-button[variant="primary"]:not([disabled]):hover {
   ${b("shadow", "0 10px 28px rgba(135, 188, 37, 0.4)")}
 }
-
-/* Secondary buttons look like the ones on the website: a dark pill, white
-   text and a thin light outline. Tertiary and critical buttons keep theirs. */
-s-button:not([variant="primary"], [variant="tertiary"], [tone="critical"]) {
-  ${b("variant-secondary-background", DARK)}
-  ${b("variant-secondary-background-hover", DARK)}
-  ${b("variant-secondary-background-active", LIGHT)}
-  ${b("variant-secondary-box-shadow", outline)}
-  ${b("variant-secondary-box-shadow-active", outline)}
-  ${b("color", "#ffffff")}
-  ${b("color-hover", "#ffffff")}
-  ${b("color-active", "#ffffff")}
+s-button:not([variant="primary"], [variant="tertiary"], [tone="critical"], :empty, [disabled]):hover {
+  ${b("variant-secondary-box-shadow", "0 10px 28px rgba(135, 188, 37, 0.4)")}
 }
-/* On hover the outline brightens instead of the fill changing. */
-s-button:not([variant="primary"], [variant="tertiary"], [tone="critical"], [disabled]):hover {
-  ${b("variant-secondary-box-shadow", "0 0 0 1px rgba(255, 255, 255, 0.5) inset")}
+/* Critical buttons, such as "Delete this stone": dark with a red outline. */
+s-button[tone="critical"]:not([variant="primary"], [variant="tertiary"]) {
+  ${v("color-button-bg-fill-critical", white(0.04))}
+  ${v("color-button-bg-fill-critical-hover", "rgba(255, 107, 107, 0.12)")}
+  ${v("color-button-bg-fill-critical-active", "rgba(255, 107, 107, 0.18)")}
+  ${b("variant-secondary-box-shadow", "0 0 0 1px rgba(255, 155, 155, 0.55) inset")}
+  ${b("variant-secondary-box-shadow-active", "0 0 0 1px rgba(255, 155, 155, 0.8) inset")}
 }
-
-/* Page and section headings sit on the dark page. */
-s-page, s-section { ${onDark} }
-
-/* Inside a main-column card the background is white again. */
-s-section:not([slot="aside"]) > *, s-banner, s-modal, s-popover { ${reset} }
-
-/* Side-column sections have no card in the admin, so they sit on the dark
-   page too: no white strip behind them. */
-s-section[slot="aside"] {
-  ${v("color-bg-surface", "transparent")}
-  ${v("color-input-bg-surface", "rgba(255, 255, 255, 0.06)")}
-  ${v("color-input-bg-surface-hover", "rgba(255, 255, 255, 0.1)")}
-  ${v("color-input-bg-surface-active", "rgba(255, 255, 255, 0.12)")}
-  ${v("color-input-border", "rgba(255, 255, 255, 0.3)")}
-  ${v("color-input-border-hover", "rgba(255, 255, 255, 0.5)")}
-}
-s-section[slot="aside"] :is(s-badge, s-button) { ${reset} }
-
-/* Polaris draws disabled buttons with a faint dark fill and critical buttons
-   in dark red, both made for white cards. On the dark side column they
-   vanished, so a disabled button read as plain text and "Clear details" could
-   not be seen. Lighter versions for the side column only. */
-s-section[slot="aside"] s-button {
-  ${v("color-button-primary-bg-disabled", "rgba(255, 255, 255, 0.14)")}
-  ${v("color-button-primary-text-disabled", "rgba(255, 255, 255, 0.5)")}
-  ${v("color-bg-fill-disabled", "rgba(255, 255, 255, 0.08)")}
-  ${v("color-text-disabled", "rgba(255, 255, 255, 0.45)")}
-  ${v("color-text-critical", "#ff9b9b")}
-  ${v("color-text-critical-secondary", "#ff9b9b")}
-  ${v("color-text-critical-hover", "#ffbdbd")}
-  ${v("color-text-critical-active", "#ffd6d6")}
+/* Icon-only buttons, such as delete: a quiet light outline. */
+s-button:empty:not([variant="tertiary"]) {
+  ${b("variant-secondary-background", white(0.06))}
+  ${b("variant-secondary-background-hover", white(0.12))}
+  ${b("variant-secondary-box-shadow", `0 0 0 1px ${white(0.2)} inset`)}
 }
 `;
 }
