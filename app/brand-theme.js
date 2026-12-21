@@ -122,6 +122,14 @@ s-banner { ${reset} color-scheme: light; }
 s-banner[data-brand="setup-gap"] {
   ${v("color-bg-fill-warning", LIME)}
   ${v("color-bg-surface", LIME)}
+  ${v("color-bg-surface-caution", LIME)}
+  ${v("color-bg-surface-warning", LIME)}
+  ${v("color-text-caution", INK)}
+  ${v("color-text-caution-secondary", INK)}
+  ${v("color-text-warning", INK)}
+  ${v("color-icon-caution", INK)}
+  ${v("color-icon-warning", INK)}
+  ${v("color-icon-caution-accent", INK)}
   ${v("color-text", INK)}
   ${v("color-text-secondary", INK)}
   ${v("color-icon", INK)}
