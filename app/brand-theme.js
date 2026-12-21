@@ -1,4 +1,6 @@
-// oneCARAT brand colours for Polaris, taken from bradonegroup.com.
+// oneCARAT brand colours for Polaris, taken from bradonegroup.com: page
+// #2a2930, dark #222127, highlight green #87bc25. Buttons follow the site:
+// green pills with dark text, and dark pills with a thin light outline.
 //
 // Polaris draws its components inside their own sealed-off areas. They read
 // colours from settings named like --p-color-text-6e076, where the ending is
@@ -9,12 +11,18 @@
 const GREEN = "#87bc25";
 const GREEN_HOVER = "#7aab21";
 const GREEN_ACTIVE = "#6c971d";
-const INK = "#2b2a31";
+const LIGHT = "#2a2930";
+const DARK = "#222127";
+const DARK_HOVER = "#34333b";
+const INK = DARK;
 const LIGHT_TEXT = "#f4f4f5";
 const LIGHT_TEXT_SUBDUED = "rgba(255, 255, 255, 0.72)";
 
 function rules(code) {
   const v = (name, value) => `--p-${name}-${code}: ${value};`;
+  // Polaris also reads a few button-only settings named --s-button-...
+  const b = (name, value) => `--s-button-${name}-${code}: ${value};`;
+  const outline = "0 0 0 1px rgba(255, 255, 255, 0.22) inset";
   // Text on the dark page: light. Links on the dark page: green.
   const onDark = [
     v("color-text", LIGHT_TEXT),
@@ -60,6 +68,19 @@ body {
   ${v("border-radius-container", "1.25rem")}
 }
 s-button { ${v("border-radius-action", "999px")} }
+
+/* Secondary buttons look like the ones on the website: a dark pill, white
+   text and a thin light outline. Tertiary and critical buttons keep theirs. */
+s-button:not([variant="primary"], [variant="tertiary"], [tone="critical"]) {
+  ${b("variant-secondary-background", DARK)}
+  ${b("variant-secondary-background-hover", DARK_HOVER)}
+  ${b("variant-secondary-background-active", LIGHT)}
+  ${b("variant-secondary-box-shadow", outline)}
+  ${b("variant-secondary-box-shadow-active", outline)}
+  ${b("color", "#ffffff")}
+  ${b("color-hover", "#ffffff")}
+  ${b("color-active", "#ffffff")}
+}
 
 /* Page and section headings sit on the dark page. */
 s-page, s-section { ${onDark} }
