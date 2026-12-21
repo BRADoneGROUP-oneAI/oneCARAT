@@ -110,6 +110,19 @@ body {
 }
 s-banner { ${reset} color-scheme: light; }
 
+/* Checkboxes and radio buttons: Polaris draws the empty box with a hairline
+   border in the input border colour, which vanished on the dark cards. A
+   brighter, thicker border and a faint fill make the empty box clear. */
+:is(s-checkbox, s-choice-list, s-switch) {
+  ${v("color-input-border", white(0.6))}
+  ${v("color-input-border-hover", white(0.85))}
+  ${v("color-bg-surface", white(0.06))}
+  ${v("color-input-bg-surface-hover", white(0.12))}
+  ${v("border-width-0165", "0.09375rem")}
+  ${v("color-choice-bg-surface-disabled", white(0.12))}
+  ${v("color-checkbox-bg-surface-disabled", white(0.12))}
+}
+
 /* Tables (products, variants, stones, history): bigger text than Polaris's
    12px, and names in white rather than link green. They turn green on
    hover, so they still read as links. */

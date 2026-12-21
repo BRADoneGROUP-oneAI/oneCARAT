@@ -9,7 +9,7 @@ npm install
 shopify app dev
 ```
 
-Copy `.env.example` to `.env` first and fill in your app secret and metals.dev key. Keep `DATABASE_URL=file:dev.sqlite` for local development:
+Copy `.env.example` to `.env` first and fill in your app secret, metals.dev key and the two Supabase connection strings (`DATABASE_URL` and `DIRECT_URL`). Create the tables once with `npx prisma migrate deploy`:
 
 ```
 METALS_DEV_API_KEY=your key
@@ -19,14 +19,15 @@ METALS_DEV_API_KEY=your key
 
 Connect `onecarat.bradonegroup.com` under the service's Settings → Networking → Custom Domain, target port 3000, and add the DNS records Railway provides.
 
-Attach a persistent volume to the app service at `/data`. Use one replica and disable server sleeping so background price updates can run. SQLite remains the database until a separate PostgreSQL migration is implemented.
+The database is Supabase Postgres, so no Railway volume is needed and deploys keep all data. Use one replica and disable server sleeping so background price updates can run.
 
 Set these service variables in Railway:
 
 ```dotenv
 NODE_ENV=production
 PORT=3000
-DATABASE_URL=file:/data/dev.sqlite
+DATABASE_URL=Supabase transaction pooler URL (port 6543, ?pgbouncer=true)
+DIRECT_URL=Supabase session pooler or direct URL (port 5432)
 SHOPIFY_API_KEY=aac45b45a9dbd69ebe85d2738aab6da8
 SHOPIFY_API_SECRET=your app client secret
 SHOPIFY_APP_URL=https://onecarat.bradonegroup.com
@@ -35,7 +36,7 @@ METALS_DEV_API_KEY=your metals.dev API key
 METALS_DEV_MIN_MINUTES=25
 ```
 
-Deploy using the included Dockerfile and its default start command (`npm run docker-start`), which applies database migrations before starting the server. Keep migrations in the start command because Railway volumes are mounted only at runtime.
+Deploy using the included Dockerfile and its default start command (`npm run docker-start`), which applies database migrations before starting the server.
 
 The app URL and OAuth callback are configured in `shopify.app.toml`. Run `shopify app deploy` to publish that configuration and the theme extension to Shopify; pushing to GitHub deploys the server through Railway's GitHub integration but does not publish Shopify configuration.
 

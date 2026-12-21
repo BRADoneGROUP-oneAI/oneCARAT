@@ -154,7 +154,10 @@ export async function listProducts({
     const rows = await db.productStatus.findMany({
       where: {
         shop,
-        ...(search ? { title: { contains: search } } : {}),
+        // Postgres matches case exactly unless told otherwise.
+        ...(search
+          ? { title: { contains: search, mode: "insensitive" } }
+          : {}),
         configured:
           state === "ready"
             ? { gte: db.productStatus.fields.variants }

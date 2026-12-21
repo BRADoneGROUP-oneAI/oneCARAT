@@ -8,9 +8,13 @@ generator client {
 // Note that some adapters may set a maximum length for the String type by default, please ensure your strings are long
 // enough when changing adapters.
 // See https://www.prisma.io/docs/orm/reference/prisma-schema-reference#string for more information
+// Postgres on Supabase. DATABASE_URL is the transaction pooler (port 6543,
+// with ?pgbouncer=true), used while the app runs. DIRECT_URL is the direct or
+// session connection (port 5432), used by migrations.
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 model Session {

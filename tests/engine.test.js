@@ -1,16 +1,17 @@
 import { after, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { PGlite } from "@electric-sql/pglite";
+import { PrismaPGlite } from "pglite-prisma-adapter";
 import { createFakeStore } from "./fake-store.js";
 import { parseSetup } from "../app/lib/setup.js";
 
 const SHOP = "test.myshopify.com";
-const folder = fs.mkdtempSync(path.join(os.tmpdir(), "metal-prices-"));
-const file = path.join(folder, "test.sqlite");
-process.env.DATABASE_URL = `file:${file.replaceAll("\\", "/")}`;
+// Prisma checks that these are set even when an adapter is used. Nothing
+// connects to them: the database is the in-memory Postgres below.
+process.env.DATABASE_URL = "postgresql://test@localhost:5432/test";
+process.env.DIRECT_URL = process.env.DATABASE_URL;
 // Never reach the real Partner API from tests, even when .env has billing
 // settings. Blank values win over .env, so billing stays off here.
 for (const name of [
@@ -21,13 +22,14 @@ for (const name of [
 ])
   process.env[name] = "";
 
-// Built from the real migrations, so they are tested too.
-const raw = new DatabaseSync(file);
+// An in-memory Postgres, built from the real migrations so they are tested
+// too.
+const pg = new PGlite();
 for (const name of fs.readdirSync("prisma/migrations").sort()) {
   const sql = path.join("prisma/migrations", name, "migration.sql");
-  if (fs.existsSync(sql)) raw.exec(fs.readFileSync(sql, "utf8"));
+  if (fs.existsSync(sql)) await pg.exec(fs.readFileSync(sql, "utf8"));
 }
-raw.close();
+global.prismaTestAdapter = new PrismaPGlite(pg);
 
 let db,
   jobs,
@@ -51,7 +53,7 @@ before(async () => {
 });
 after(async () => {
   await db.$disconnect();
-  fs.rmSync(folder, { recursive: true, force: true });
+  await pg.close();
 });
 beforeEach(() => shops.deleteShopData(SHOP));
 
