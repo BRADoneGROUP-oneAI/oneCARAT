@@ -1,7 +1,7 @@
 import { useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { SettingsPage } from "../components/settings-page";
-import { PLAN_FEATURES } from "../lib/plans";
+import { PLANS, planPoints } from "../lib/plans";
 import { appContext } from "../services/context.server";
 import { billingIsLive, planPageUrl } from "../services/plans.server";
 import { countReady } from "../services/setups.server";
@@ -32,17 +32,9 @@ export default function Plan() {
             {formatCount(used)} of {formatCount(plan.variants)} variants set up
           </s-text>
           <s-text color="subdued">
-            USD {plan.monthly} a month, or USD {plan.yearlyPerMonth.toFixed(2)}{" "}
-            a month billed yearly (USD {plan.yearly.toFixed(2)} a year).{" "}
-            {plan.support}.
+            <PlanCost plan={plan} />
           </s-text>
-          <s-unordered-list>
-            {PLAN_FEATURES.map(([feature, label]) => (
-              <s-list-item key={feature}>
-                {label}: {plan[feature] ? "included" : "not included"}
-              </s-list-item>
-            ))}
-          </s-unordered-list>
+          <PlanPoints plan={plan} />
           {link ? (
             <s-stack direction="inline">
               <s-button href={link} target="_top">
@@ -52,7 +44,46 @@ export default function Plan() {
           ) : null}
         </s-stack>
       </s-section>
+      <s-section heading="All plans">
+        <s-stack gap="large">
+          <s-text color="subdued">
+            Every plan includes every feature. Plans differ only in how many
+            variants they cover and the support you get.
+          </s-text>
+          {Object.values(PLANS).map((each) => (
+            <s-stack key={each.id} gap="small">
+              <s-heading>
+                {each.label}
+                {each.id === plan.id ? " (your plan)" : ""}
+              </s-heading>
+              <s-text color="subdued">
+                <PlanCost plan={each} />
+              </s-text>
+              <PlanPoints plan={each} />
+            </s-stack>
+          ))}
+        </s-stack>
+      </s-section>
     </SettingsPage>
+  );
+}
+
+function PlanCost({ plan }) {
+  return (
+    <>
+      USD {plan.monthly} a month, or USD {plan.yearly} a year (USD{" "}
+      {plan.yearlyPerMonth.toFixed(2)} a month)
+    </>
+  );
+}
+
+function PlanPoints({ plan }) {
+  return (
+    <s-unordered-list>
+      {planPoints(plan).map((point) => (
+        <s-list-item key={point}>{point}</s-list-item>
+      ))}
+    </s-unordered-list>
   );
 }
 

@@ -449,7 +449,7 @@ async function interruptedUpdate(store, failAfterWrite = false) {
     runPriceUpdate({
       job,
       shop: await shops.findShop(SHOP),
-      plan: (await import("../app/lib/plans.js")).PLANS.scale,
+      plan: (await import("../app/lib/plans.js")).PLANS.growth,
       gql,
       getSnapshot: async () => snapshot(),
       progress: (data) => db.job.update({ where: { id: job.id }, data }),
@@ -531,7 +531,7 @@ test("replay after committing rates retains the original undo baseline and chang
     job,
     shop: await shops.findShop(SHOP),
     gql,
-    plan: (await import("../app/lib/plans.js")).PLANS.scale,
+    plan: (await import("../app/lib/plans.js")).PLANS.growth,
     progress: (data) => db.job.update({ where: { id: job.id }, data }),
   });
   assert.deepEqual((await shops.findShop(SHOP)).currentRates, DISHI);
@@ -767,7 +767,7 @@ test("export then import round-trips, with bad rows reported", async () => {
   const { PLANS } = await import("../app/lib/plans.js");
   const checked = await sheets.checkImport({
     shop,
-    plan: PLANS.scale,
+    plan: PLANS.growth,
     buffer: Buffer.from(await book.xlsx.writeBuffer()),
     fileName: "x.xlsx",
   });
@@ -791,7 +791,7 @@ test("export then import round-trips, with bad rows reported", async () => {
     (
       await sheets.checkImport({
         shop,
-        plan: PLANS.starter,
+        plan: PLANS.basic,
         buffer: Buffer.from("nope"),
         fileName: "x",
       })
@@ -865,7 +865,7 @@ test("size pricing goes out and comes back through Excel", async () => {
   const importSheet = async () => {
     const checked = await sheets.checkImport({
       shop,
-      plan: PLANS.scale,
+      plan: PLANS.growth,
       buffer: Buffer.from(await book.xlsx.writeBuffer()),
       fileName: "x.xlsx",
     });
@@ -941,7 +941,7 @@ test("export and import work with CSV files too", async () => {
   const { PLANS } = await import("../app/lib/plans.js");
   const checked = await sheets.checkImport({
     shop,
-    plan: PLANS.scale,
+    plan: PLANS.growth,
     buffer: Buffer.from(csv),
     fileName: "metal-prices.csv",
   });

@@ -1,13 +1,13 @@
 import "../env.server.js";
 import db from "../db.server.js";
-import { PLAN_ORDER, PLANS } from "../lib/plans.js";
+import { PLANS, planForHandle } from "../lib/plans.js";
 
 const CACHE_MINUTES = 5;
 const GRACE_DAYS = 3;
 
 // The billing switch. While it is false, every store gets every feature and is
 // never sent to the plan page, even if the four settings below are present.
-// Turn it on only after the Starter, Growth and Scale plans are published in
+// Turn it on only after the Basic, Standard and Growth plans are published in
 // the Partner Dashboard, then redeploy.
 export const BILLING_ON = true;
 
@@ -31,10 +31,10 @@ export function planPageUrl(shop) {
 
 // The store's plan, or null when it has not chosen one.
 export async function getPlan(shopRow) {
-  if (!billingIsLive()) return PLANS.scale;
+  if (!billingIsLive()) return PLANS.growth;
 
   const age = Date.now() - (shopRow.planCheckedAt?.getTime() ?? 0);
-  const saved = PLANS[shopRow.plan] ?? null;
+  const saved = planForHandle(shopRow.plan);
   if (saved && age < CACHE_MINUTES * 60 * 1000) return saved;
 
   let plan;
@@ -77,12 +77,9 @@ async function fetchPlan(shopGid) {
   if (!response.ok || !body || body.errors)
     throw new Error(`Could not check the store's plan (${response.status})`);
 
-  const handles = (body.data.activeSubscription?.items ?? []).map((item) =>
-    String(item.handle).toLowerCase(),
-  );
-  return (
-    PLAN_ORDER.find((plan) =>
-      handles.some((handle) => handle.includes(plan.id)),
-    ) ?? null
-  );
+  const plans = (body.data.activeSubscription?.items ?? [])
+    .map((item) => planForHandle(item.handle))
+    .filter(Boolean);
+  // If a subscription ever carries more than one plan, use the largest.
+  return plans.sort((a, b) => b.variants - a.variants)[0] ?? null;
 }

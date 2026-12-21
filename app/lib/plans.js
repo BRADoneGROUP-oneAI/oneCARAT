@@ -1,7 +1,10 @@
 // Plans differ only in how many variants they price and the support level.
-// Every plan includes every feature. Prices are in USD; yearly billing is 10%
-// off the monthly price. Keep these in step with the plans in the Partner
-// Dashboard (Shopify App Pricing) and the App Store listing.
+// Every plan includes every feature. Prices are in USD; yearly billing is
+// about 10% off the monthly price.
+//
+// Each key is the plan's handle in Shopify App Pricing, and each label is its
+// name there. Shopify does not let either change once a plan is created, so
+// these must match the Partner Dashboard exactly: basic, standard, growth.
 const ALL_FEATURES = {
   automation: true,
   breakup: true,
@@ -11,19 +14,19 @@ const ALL_FEATURES = {
 };
 
 export const PLANS = {
-  starter: {
-    id: "starter",
-    label: "Starter",
+  basic: {
+    id: "basic",
+    label: "Basic",
     variants: 25000,
     support: "Email support",
     monthly: 21,
-    yearlyPerMonth: 18.9,
-    yearly: 226.8,
+    yearlyPerMonth: 18.92,
+    yearly: 227,
     ...ALL_FEATURES,
   },
-  growth: {
-    id: "growth",
-    label: "Growth",
+  standard: {
+    id: "standard",
+    label: "Standard",
     variants: 50000,
     support: "Priority support",
     monthly: 35,
@@ -31,9 +34,9 @@ export const PLANS = {
     yearly: 378,
     ...ALL_FEATURES,
   },
-  scale: {
-    id: "scale",
-    label: "Scale",
+  growth: {
+    id: "growth",
+    label: "Growth",
     variants: 100000,
     support: "Priority support",
     monthly: 70,
@@ -43,16 +46,32 @@ export const PLANS = {
   },
 };
 
-// Largest first, so a handle such as "scale-yearly" is matched to Scale.
-export const PLAN_ORDER = [PLANS.scale, PLANS.growth, PLANS.starter];
+// The plan for a subscription handle. Handles match exactly: "growth" is
+// Growth, and an unknown handle such as a private test plan is no plan.
+export function planForHandle(handle) {
+  const key = String(handle ?? "").toLowerCase();
+  return Object.hasOwn(PLANS, key) ? PLANS[key] : null;
+}
 
-export const PLAN_FEATURES = [
-  ["automation", "Automatic price updates"],
-  ["stones", "Stone price list"],
-  ["floors", "Lowest metal rates"],
-  ["breakup", "Price breakup on product pages"],
-  ["spreadsheet", "Excel and CSV import and export"],
+// What every plan includes. Shown on the plan page, and the same points go in
+// the Pricing section of the App Store listing, so keep the two in step.
+export const SHARED_POINTS = [
+  "Automatic updates from live metal rates",
+  "Gold, silver, platinum and palladium",
+  "Excel and CSV import and export",
+  "Stone list priced by carat weight",
+  "Price breakup and metal rate bar",
+  "Undo, rate locks and update history",
 ];
+
+// The points for one plan: its limit first, its support last.
+export function planPoints(plan) {
+  return [
+    `Up to ${plan.variants.toLocaleString("en-US")} variants`,
+    ...SHARED_POINTS,
+    plan.support,
+  ];
+}
 
 // Settings as they apply on this plan. Lowest rates only count on plans that
 // include them, even if they were saved before a downgrade.
