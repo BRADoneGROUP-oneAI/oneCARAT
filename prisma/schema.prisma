@@ -78,10 +78,17 @@ model Stone {
   shop      String
   code      String
   title     String
+  // How it is priced: diamond, moissanite or gemstone.
   type      String
+  // What it is: natural-diamond, lab-grown-diamond, moissanite,
+  // cubic-zirconia or gemstone. Blank on stones saved before this existed.
+  kind      String   @default("")
+  // main or side. Side stones are graded as a range, such as "EF/VVS".
+  placement String   @default("main")
   clarity   String   @default("")
   color     String   @default("")
   shape     String   @default("")
+  cut       String   @default("")
   // [{ "from": 0.01, "to": 0.2, "price": 25000 }] price per carat
   slabs     Json
   updatedAt DateTime @updatedAt

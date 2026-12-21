@@ -3,7 +3,12 @@ import { data, useFetcher, useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import db from "../db.server";
 import { Fields, NumberInput, SaveForm, Select, on } from "../components/ui";
-import { STONE_TYPES } from "../lib/metals";
+import {
+  STONE_KINDS,
+  STONE_PLACEMENTS,
+  stoneKind,
+  stoneOptions,
+} from "../lib/metals";
 import { plural, toNumber } from "../lib/numbers";
 import { appContext } from "../services/context.server";
 
@@ -55,6 +60,57 @@ function readSlabs(form) {
   return { slabs };
 }
 
+// Stone type, main or side, shape and grades. Each must be one of the
+// choices offered, or the value already saved, so stones entered as free text
+// before the dropdowns existed keep their details.
+function readDetails(read, saved) {
+  const errors = {};
+  const kind = stoneKind(read("kind"));
+  if (!kind) errors.kind = "Choose the stone type";
+  const placement = STONE_PLACEMENTS.some(
+    (item) => item.id === read("placement"),
+  )
+    ? read("placement")
+    : "main";
+  const options = stoneOptions({ kind: kind?.id, placement });
+  const allowed = (field, value, list, label) => {
+    if (!value || list.includes(value) || value === saved?.[field])
+      return value;
+    errors[field] = `Choose a ${label} from the list`;
+    return "";
+  };
+
+  const details = {
+    type: kind?.type ?? saved?.type ?? "diamond",
+    kind: kind?.id ?? "",
+    placement,
+    shape: allowed("shape", read("shape"), options.shape, "shape"),
+    color: "",
+    clarity: "",
+    cut: "",
+  };
+  if (placement === "side") {
+    const grade = read("grade");
+    const savedGrade = [saved?.color, saved?.clarity].filter(Boolean).join("/");
+    if (grade && !options.grade.includes(grade) && grade !== savedGrade)
+      errors.grade = "Choose a colour and clarity from the list";
+    else if (grade) {
+      const [color, clarity = ""] = grade.split("/");
+      Object.assign(details, { color, clarity });
+    }
+  } else {
+    details.color = allowed("color", read("color"), options.color, "colour");
+    details.clarity = allowed(
+      "clarity",
+      read("clarity"),
+      options.clarity,
+      "clarity",
+    );
+    details.cut = allowed("cut", read("cut"), options.cut, "cut grade");
+  }
+  return { details, errors };
+}
+
 async function variantsUsing(shop, code) {
   const rows = await db.variantSetup.findMany({
     where: { shop },
@@ -98,21 +154,13 @@ export const action = async ({ request, params }) => {
   )
     errors.code = "You already have a stone with this ID";
 
-  const type = read("type");
-  if (!STONE_TYPES.some((option) => option.id === type))
-    errors.type = "Choose a type";
+  const { details, errors: detailErrors } = readDetails(read, stone);
+  Object.assign(errors, detailErrors);
   const { slabs, error } = readSlabs(form);
   if (error || Object.keys(errors).length)
     return { errors, problem: error ?? Object.values(errors)[0] };
 
-  const fields = {
-    title: read("title") || code,
-    type,
-    clarity: read("clarity"),
-    color: read("color"),
-    shape: read("shape"),
-    slabs,
-  };
+  const fields = { title: read("title") || code, ...details, slabs };
   if (stone) {
     await db.stone.updateMany({
       where: { id: stone.id, shop: shop.shop },
@@ -166,38 +214,9 @@ function StoneForm({ stone, currency }) {
                   name="title"
                   value={stone?.title ?? ""}
                 />
-                <Select
-                  label="Type"
-                  name="type"
-                  value={stone?.type ?? "diamond"}
-                  error={errors.type}
-                >
-                  {STONE_TYPES.map((type) => (
-                    <s-option key={type.id} value={type.id}>
-                      {type.label}
-                    </s-option>
-                  ))}
-                </Select>
-                <s-text-field
-                  label="Clarity"
-                  name="clarity"
-                  value={stone?.clarity ?? ""}
-                  placeholder="VVS-VS"
-                />
-                <s-text-field
-                  label="Colour"
-                  name="color"
-                  value={stone?.color ?? ""}
-                  placeholder="EF"
-                />
-                <s-text-field
-                  label="Shape"
-                  name="shape"
-                  value={stone?.shape ?? ""}
-                  placeholder="Round"
-                />
               </Fields>
             </s-section>
+            <StoneDetails stone={stone} errors={errors} />
             <s-section heading="Price by weight">
               <s-stack gap="base">
                 <s-text color="subdued">
@@ -212,6 +231,93 @@ function StoneForm({ stone, currency }) {
       </SaveForm>
       {stone ? <DeleteStone /> : null}
     </s-page>
+  );
+}
+
+// Starting stone type for a stone saved before stone types existed.
+function savedKind(stone) {
+  if (stone?.kind) return stone.kind;
+  if (stone?.type === "moissanite") return "moissanite";
+  return "";
+}
+
+function StoneDetails({ stone, errors }) {
+  const [kind, setKind] = useState(savedKind(stone));
+  const [placement, setPlacement] = useState(stone?.placement ?? "main");
+  const options = stoneOptions({ kind, placement });
+  // Saved grades only fit the placement they were saved for: a side stone's
+  // "EF" is not a main stone colour.
+  const same = (stone?.placement ?? "main") === placement;
+  const saved = same ? (stone ?? {}) : {};
+  const savedGrade = [saved.color, saved.clarity].filter(Boolean).join("/");
+
+  // A dropdown of the guide's values. A value saved earlier as free text
+  // stays selectable, so opening and saving an old stone never loses it.
+  const choice = (name, label, list, saved) => (
+    <Select label={label} name={name} value={saved ?? ""} error={errors[name]}>
+      <s-option value="">Not set</s-option>
+      {saved && !list.includes(saved) ? (
+        <s-option value={saved}>{saved} (saved earlier)</s-option>
+      ) : null}
+      {list.map((value) => (
+        <s-option key={value} value={value}>
+          {value}
+        </s-option>
+      ))}
+    </Select>
+  );
+
+  return (
+    <s-section heading="Stone details">
+      <s-stack gap="base">
+        <s-text color="subdued">
+          Values follow the jewellery value guide. Natural and lab-grown
+          diamonds are priced as diamonds, and cubic zirconia as a gemstone.
+        </s-text>
+        <Fields>
+          <Select
+            label="Stone type"
+            name="kind"
+            value={kind}
+            placeholder="Choose"
+            required
+            error={errors.kind}
+            onInput={(event) => setKind(event.currentTarget.value)}
+          >
+            {STONE_KINDS.map((item) => (
+              <s-option key={item.id} value={item.id}>
+                {item.label}
+              </s-option>
+            ))}
+          </Select>
+          <Select
+            label="Used as"
+            name="placement"
+            value={placement}
+            onInput={(event) => setPlacement(event.currentTarget.value)}
+          >
+            {STONE_PLACEMENTS.map((item) => (
+              <s-option key={item.id} value={item.id}>
+                {item.label}
+              </s-option>
+            ))}
+          </Select>
+        </Fields>
+        {/* Keyed so the dropdowns are rebuilt when their choices change. */}
+        <Fields key={`${placement}-${kind}`}>
+          {choice("shape", "Shape", options.shape, stone?.shape)}
+          {placement === "side" ? (
+            choice("grade", "Colour / clarity", options.grade, savedGrade)
+          ) : (
+            <>
+              {choice("color", "Colour", options.color, saved.color)}
+              {choice("clarity", "Clarity", options.clarity, saved.clarity)}
+              {choice("cut", "Cut grade", options.cut, saved.cut)}
+            </>
+          )}
+        </Fields>
+      </s-stack>
+    </s-section>
   );
 }
 

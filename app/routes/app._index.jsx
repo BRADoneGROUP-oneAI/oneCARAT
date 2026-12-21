@@ -4,7 +4,7 @@ import { boundary } from "@shopify/shopify-app-react-router/server";
 import db from "../db.server";
 import { RatesForm } from "../components/rates-form";
 import { RunningJob, on, usePolling, useToast } from "../components/ui";
-import { activeRateKeys } from "../lib/metals";
+import { activeRateKeys, stoneSummary } from "../lib/metals";
 import { plural, toNumber, formatCount } from "../lib/numbers";
 import { settingsForPlan } from "../lib/plans";
 import { parseTypedRates, resolveRates, withPurities } from "../lib/rates";
@@ -77,12 +77,12 @@ export const loader = async ({ request }) => {
     ready,
     total,
     hasStones: plan.stones,
-    stones: stones.map(({ id, code, title, type, slabs }) => ({
-      id,
-      code,
-      title,
-      type,
-      ranges: slabs.length,
+    stones: stones.map((stone) => ({
+      id: stone.id,
+      code: stone.code,
+      title: stone.title,
+      details: stoneSummary(stone),
+      ranges: stone.slabs.length,
     })),
   };
 };
@@ -348,7 +348,7 @@ function StonePrices({ stones }) {
           <s-table>
             <s-table-header-row>
               <s-table-header listSlot="primary">Stone</s-table-header>
-              <s-table-header>Type</s-table-header>
+              <s-table-header>Details</s-table-header>
               <s-table-header format="numeric">Weight ranges</s-table-header>
             </s-table-header-row>
             <s-table-body>
@@ -359,9 +359,7 @@ function StonePrices({ stones }) {
                       {stone.code}
                     </s-link>
                   </s-table-cell>
-                  <s-table-cell>
-                    {stone.type[0].toUpperCase() + stone.type.slice(1)}
-                  </s-table-cell>
+                  <s-table-cell>{stone.details}</s-table-cell>
                   <s-table-cell>{stone.ranges}</s-table-cell>
                 </s-table-row>
               ))}
