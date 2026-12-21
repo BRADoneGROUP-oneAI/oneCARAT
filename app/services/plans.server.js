@@ -9,7 +9,7 @@ const GRACE_DAYS = 3;
 // never sent to the plan page, even if the four settings below are present.
 // Turn it on only after the Starter, Growth and Scale plans are published in
 // the Partner Dashboard, then redeploy.
-export const BILLING_ON = false;
+export const BILLING_ON = true;
 
 // Plans are sold through Shopify App Pricing. Billing also needs these four
 // values; without them every store gets all features so the app can be tested.
