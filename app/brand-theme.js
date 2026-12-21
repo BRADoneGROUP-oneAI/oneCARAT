@@ -13,7 +13,6 @@ const GREEN_HOVER = "#7aab21";
 const GREEN_ACTIVE = "#6c971d";
 const LIGHT = "#2a2930";
 const DARK = "#222127";
-const DARK_HOVER = "#34333b";
 const INK = DARK;
 const LIGHT_TEXT = "#f4f4f5";
 const LIGHT_TEXT_SUBDUED = "rgba(255, 255, 255, 0.72)";
@@ -69,17 +68,44 @@ body {
 }
 s-button { ${v("border-radius-action", "999px")} }
 
+/* Shape and type from the website's buttons: taller pills, more room either
+   side of the label, medium weight. Kept a little smaller than the site's
+   48px so they still fit table rows and the side column. Tertiary (text)
+   and icon-only buttons keep Polaris's size, so icon buttons stay round.
+   (The site also lifts buttons on hover; Polaris buttons have no box of
+   their own to move, so the glow and outline below stand in for it.) */
+s-button:not([variant="tertiary"], :empty) {
+  ${v("height-700", "2.25rem")}
+  ${v("space-150", "0.5rem")}
+  ${v("font-size-button-label", "0.8125rem")}
+  ${v("font-weight-button-label", "500")}
+}
+s-button:not([variant="tertiary"], [icon], :empty) {
+  ${b("padding-inline-start", "1.125rem")}
+  ${b("padding-inline-end", "1.125rem")}
+}
+
+/* Primary: flat green, and a soft green glow on hover, as on the site. */
+s-button[variant="primary"] { ${b("shadow", "none")} }
+s-button[variant="primary"]:not([disabled]):hover {
+  ${b("shadow", "0 10px 28px rgba(135, 188, 37, 0.4)")}
+}
+
 /* Secondary buttons look like the ones on the website: a dark pill, white
    text and a thin light outline. Tertiary and critical buttons keep theirs. */
 s-button:not([variant="primary"], [variant="tertiary"], [tone="critical"]) {
   ${b("variant-secondary-background", DARK)}
-  ${b("variant-secondary-background-hover", DARK_HOVER)}
+  ${b("variant-secondary-background-hover", DARK)}
   ${b("variant-secondary-background-active", LIGHT)}
   ${b("variant-secondary-box-shadow", outline)}
   ${b("variant-secondary-box-shadow-active", outline)}
   ${b("color", "#ffffff")}
   ${b("color-hover", "#ffffff")}
   ${b("color-active", "#ffffff")}
+}
+/* On hover the outline brightens instead of the fill changing. */
+s-button:not([variant="primary"], [variant="tertiary"], [tone="critical"], [disabled]):hover {
+  ${b("variant-secondary-box-shadow", "0 0 0 1px rgba(255, 255, 255, 0.5) inset")}
 }
 
 /* Page and section headings sit on the dark page. */
