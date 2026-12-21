@@ -110,6 +110,26 @@ body {
 }
 s-banner { ${reset} color-scheme: light; }
 
+/* The upload box draws its own "Add files" button inside its sealed-off
+   area, where the button rules above don't reach. Settings do pass in, so
+   set the same green pill on the box itself. */
+s-drop-zone {
+  ${b("variant-secondary-background", GREEN)}
+  ${b("variant-secondary-background-hover", GREEN_HOVER)}
+  ${b("variant-secondary-background-active", GREEN_ACTIVE)}
+  ${b("variant-secondary-box-shadow", "none")}
+  ${b("variant-secondary-box-shadow-active", "none")}
+  ${b("color", INK)}
+  ${b("color-hover", INK)}
+  ${b("color-active", INK)}
+  ${v("color-button-bg-fill", GREEN)}
+  ${v("color-button-bg-fill-hover", GREEN_HOVER)}
+  ${v("color-button-bg-fill-active", GREEN_ACTIVE)}
+  ${v("font-weight-button-label", "500")}
+  ${v("color-border", white(0.3))}
+  ${v("border-radius-action", "999px")}
+}
+
 /* Checkboxes and radio buttons: Polaris draws the empty box with a hairline
    border in the input border colour, which vanished on the dark cards. A
    brighter, thicker border and a faint fill make the empty box clear. */
