@@ -110,6 +110,21 @@ body {
 }
 s-banner { ${reset} color-scheme: light; }
 
+/* Tables (products, variants, stones, history): bigger text than Polaris's
+   12px, and names in white rather than link green. They turn green on
+   hover, so they still read as links. */
+s-table-cell {
+  ${v("font-size-body-small", "0.875rem")}
+  ${v("font-line-height-body-small", "1.25rem")}
+  ${v("color-text-link", TEXT)}
+  ${v("color-text-link-hover", GREEN)}
+  ${v("color-text-link-active", GREEN_ACTIVE)}
+}
+s-table-header {
+  ${v("font-size-body-small", "0.8125rem")}
+  ${v("font-line-height-body-small", "1.25rem")}
+}
+
 /* Side-column sections have no card in the admin: they sit on the page. */
 s-section[slot="aside"] { ${v("color-bg-surface", "transparent")} }
 
