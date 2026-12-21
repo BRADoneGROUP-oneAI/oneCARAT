@@ -1,0 +1,175 @@
+import { useLoaderData } from "react-router";
+import { boundary } from "@shopify/shopify-app-react-router/server";
+import db from "../db.server";
+import { formatCount, plural } from "../lib/numbers";
+import { supportLinks } from "../lib/support";
+import { countProducts, countVariants } from "../services/catalog.server";
+import { appContext } from "../services/context.server";
+import { countReady } from "../services/setups.server";
+
+export const loader = async ({ request }) => {
+  const { shop, gql } = await appContext(request);
+  const [products, statuses, variants, ready] = await Promise.all([
+    countProducts(gql),
+    db.productStatus.findMany({
+      where: { shop: shop.shop },
+      select: { variants: true, configured: true },
+    }),
+    countVariants(gql),
+    countReady(shop.shop),
+  ]);
+  const done = statuses.filter((each) => each.configured >= each.variants);
+  const partly = statuses.length - done.length;
+  const missing = Math.max(0, products - statuses.length);
+  return {
+    products,
+    done: done.length,
+    partly,
+    missing,
+    variants,
+    ready,
+    help: supportLinks(
+      {
+        whatsapp: process.env.SUPPORT_WHATSAPP,
+        call: process.env.SUPPORT_CALL_URL,
+      },
+      shop.shop,
+    ),
+  };
+};
+
+export default function Overview() {
+  const data = useLoaderData();
+  const pending = data.partly + data.missing;
+  const share = data.variants
+    ? Math.min(100, Math.round((data.ready / data.variants) * 100))
+    : 0;
+
+  return (
+    <s-page heading="Overview">
+      <s-section heading="Your store">
+        <s-stack gap="base">
+          <s-query-container>
+            <s-grid
+              gridTemplateColumns="@container (inline-size > 560px) 1fr 1fr 1fr, 1fr"
+              gap="base"
+            >
+              <Stat label="Products in your store" value={data.products} />
+              <Stat
+                label="Set up"
+                value={data.done}
+                note="Prices follow the metal rate"
+              />
+              <Stat
+                label="Pending"
+                value={pending}
+                note={
+                  pending
+                    ? `${formatCount(data.missing)} not set up, ${formatCount(data.partly)} partly`
+                    : "Nothing left to set up"
+                }
+              />
+            </s-grid>
+          </s-query-container>
+          <s-stack gap="small-200">
+            <s-text color="subdued">
+              {formatCount(data.ready)} of {formatCount(data.variants)} variants
+              set up
+            </s-text>
+            <div
+              role="progressbar"
+              aria-label="Variants set up"
+              aria-valuenow={share}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              style={{
+                height: 8,
+                borderRadius: 999,
+                background: "rgba(255,255,255,0.12)",
+                overflow: "hidden",
+              }}
+            >
+              <div
+                style={{
+                  width: `${share}%`,
+                  height: "100%",
+                  background: "#87bc25",
+                }}
+              />
+            </div>
+          </s-stack>
+          <s-stack direction="inline" gap="small-200">
+            {data.missing ? (
+              <s-button variant="primary" href="/app/products?state=missing">
+                Set up {plural(data.missing, "product")}
+              </s-button>
+            ) : null}
+            {data.partly ? (
+              <s-button href="/app/products?state=partial">
+                Finish {plural(data.partly, "product")}
+              </s-button>
+            ) : null}
+            <s-button href="/app/settings/import">
+              Set up in bulk with Excel or CSV
+            </s-button>
+          </s-stack>
+        </s-stack>
+      </s-section>
+
+      {data.help.call || data.help.whatsapp ? (
+        <s-section heading="Need help setting up?">
+          <s-stack gap="base">
+            <s-paragraph>
+              Our team can set up your products with you. Book a call, or
+              message us on WhatsApp.
+            </s-paragraph>
+            <s-stack direction="inline" gap="small-200">
+              {data.help.call ? (
+                <s-button href={data.help.call} target="_blank">
+                  Book a setup call
+                </s-button>
+              ) : null}
+              {data.help.whatsapp ? (
+                <s-button href={data.help.whatsapp} target="_blank">
+                  Message us on WhatsApp
+                </s-button>
+              ) : null}
+            </s-stack>
+          </s-stack>
+        </s-section>
+      ) : null}
+
+      <s-section slot="aside" heading="Prices and rates">
+        <s-stack gap="small-200">
+          <s-paragraph>
+            Check metal rates, update prices and manage stones on the dashboard.
+          </s-paragraph>
+          <s-link href="/app/dashboard">Go to the dashboard</s-link>
+        </s-stack>
+      </s-section>
+    </s-page>
+  );
+}
+
+function Stat({ label, value, note }) {
+  return (
+    <s-box padding="base" borderWidth="base" borderRadius="large">
+      <s-stack gap="small-100">
+        <s-text color="subdued">{label}</s-text>
+        <span
+          style={{
+            fontSize: "1.75rem",
+            lineHeight: "2.25rem",
+            fontWeight: 600,
+            color: "#f4f4f5",
+          }}
+        >
+          {formatCount(value)}
+        </span>
+        {note ? <s-text color="subdued">{note}</s-text> : null}
+      </s-stack>
+    </s-box>
+  );
+}
+
+export const headers = (headersArgs) => boundary.headers(headersArgs);

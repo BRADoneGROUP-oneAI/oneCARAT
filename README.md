@@ -65,8 +65,10 @@ Price updates run in the background inside the app server, so it has to stay on.
 
 ## Settings for the live app
 
-| Name                                                                                                  | What it is                                                                  |
-| ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `METALS_DEV_API_KEY`                                                                                  | metals.dev key                                                              |
-| `METALS_DEV_MIN_MINUTES`                                                                              | Shortest time between rate requests, 25 by default                          |
-| `SHOPIFY_PARTNER_API_ACCESS_TOKEN`, `SHOPIFY_PARTNER_ORG_ID`, `SHOPIFY_APP_GID`, `SHOPIFY_APP_HANDLE` | Turn on plan checks. Until all four are set, every store gets every feature |
+| Name                                                                                                  | What it is                                                                                             |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `METALS_DEV_API_KEY`                                                                                  | metals.dev key                                                                                         |
+| `METALS_DEV_MIN_MINUTES`                                                                              | Shortest time between rate requests, 25 by default                                                     |
+| `SUPPORT_WHATSAPP`                                                                                    | WhatsApp number with country code for "Message us on WhatsApp" on the Overview. Blank hides the button |
+| `SUPPORT_CALL_URL`                                                                                    | Booking page link or phone number for "Book a setup call" on the Overview. Blank hides the button      |
+| `SHOPIFY_PARTNER_API_ACCESS_TOKEN`, `SHOPIFY_PARTNER_ORG_ID`, `SHOPIFY_APP_GID`, `SHOPIFY_APP_HANDLE` | Turn on plan checks. Until all four are set, every store gets every feature                            |

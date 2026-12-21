@@ -69,7 +69,7 @@ export default function Automation() {
       {enabled && paused ? (
         <s-banner tone="warning" heading="Automatic updates are on hold">
           {paused}
-          <s-button slot="secondary-actions" href="/app">
+          <s-button slot="secondary-actions" href="/app/dashboard">
             Go to the dashboard
           </s-button>
         </s-banner>

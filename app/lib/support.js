@@ -1,0 +1,24 @@
+// Ways for a merchant to reach us for help with setup. Each is set as an
+// environment variable and left out of the app when it is blank.
+
+const SETUP_MESSAGE = "Hi, I would like help setting up oneCARAT on my store";
+
+// SUPPORT_WHATSAPP is a number with its country code, in any format
+// ("+91 98765 43210"). SUPPORT_CALL_URL is a booking page link or a phone
+// number.
+export function supportLinks({ whatsapp, call } = {}, shop = "") {
+  const links = {};
+  const digits = String(whatsapp ?? "").replace(/\D/g, "");
+  if (digits.length >= 8 && digits.length <= 15) {
+    const text = shop ? `${SETUP_MESSAGE} (${shop}).` : `${SETUP_MESSAGE}.`;
+    links.whatsapp = `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+  }
+  const booking = String(call ?? "").trim();
+  if (/^https:\/\/\S+$/i.test(booking)) {
+    links.call = booking;
+  } else {
+    const phone = booking.replace(/[^\d+]/g, "");
+    if (phone.replace(/\D/g, "").length >= 8) links.call = `tel:${phone}`;
+  }
+  return links;
+}

@@ -126,7 +126,7 @@ export const action = async ({ request, params }) => {
         problem: `This stone is used by ${plural(used, "variant")}. Remove it there first.`,
       };
     await db.stone.deleteMany({ where: { id: stone.id, shop: shop.shop } });
-    return redirect("/app");
+    return redirect("/app/dashboard");
   }
 
   const read = (name) =>
@@ -179,7 +179,7 @@ export default function Stone() {
 function StoneForm({ stone, currency }) {
   return (
     <s-page heading={stone ? stone.code : "Add a stone"}>
-      <s-link slot="breadcrumb-actions" href="/app">
+      <s-link slot="breadcrumb-actions" href="/app/dashboard">
         Dashboard
       </s-link>
       <SaveForm>

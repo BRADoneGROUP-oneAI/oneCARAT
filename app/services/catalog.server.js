@@ -95,6 +95,17 @@ export const productGid = (id) => `gid://shopify/Product/${id}`;
 export const variantGid = (id) => `gid://shopify/ProductVariant/${id}`;
 export const idNumber = (gid) => gid.split("/").pop();
 
+const PRODUCT_TOTAL = `#graphql
+  query ProductTotal {
+    productsCount(limit: null) {
+      count
+    }
+  }`;
+
+export async function countProducts(gql) {
+  return (await gql(PRODUCT_TOTAL)).productsCount?.count ?? 0;
+}
+
 export async function countVariants(gql) {
   return (await gql(VARIANT_TOTAL)).productVariantsCount?.count ?? 0;
 }
@@ -155,9 +166,7 @@ export async function listProducts({
       where: {
         shop,
         // Postgres matches case exactly unless told otherwise.
-        ...(search
-          ? { title: { contains: search, mode: "insensitive" } }
-          : {}),
+        ...(search ? { title: { contains: search, mode: "insensitive" } } : {}),
         configured:
           state === "ready"
             ? { gte: db.productStatus.fields.variants }
