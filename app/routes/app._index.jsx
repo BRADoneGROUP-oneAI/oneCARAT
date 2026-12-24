@@ -1,15 +1,73 @@
 import { useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
+import { StoneTable } from "../components/stone-assign";
 import db from "../db.server";
 import { formatCount, plural } from "../lib/numbers";
+import { productStoneSummary } from "../lib/stoneAssign";
 import { supportLinks } from "../lib/support";
-import { countProducts, countVariants } from "../services/catalog.server";
+import {
+  countProducts,
+  countVariants,
+  listProducts,
+  productGid,
+} from "../services/catalog.server";
 import { appContext } from "../services/context.server";
-import { countReady } from "../services/setups.server";
+import { countReady, stonesByCode } from "../services/setups.server";
+
+// One page of products with the stones their variants carry. Its own search
+// and page params, so the Products page's are never touched.
+async function stoneTable({ shop, gql, plan, query }) {
+  if (!plan.stones) return null;
+  const search = (query.get("stoneSearch") ?? "").slice(0, 100);
+  const stones = Object.values(await stonesByCode(shop)).map(
+    ({ code, title, placement, stoneCount }) => ({
+      code,
+      title,
+      placement,
+      stoneCount,
+    }),
+  );
+  if (!stones.length)
+    return { stones, products: [], next: null, previous: null, search };
+
+  const list = await listProducts({
+    gql,
+    shop,
+    search,
+    state: "",
+    after: query.get("stoneAfter"),
+    before: query.get("stoneBefore"),
+  });
+  const setups = new Map();
+  for (const row of await db.variantSetup.findMany({
+    where: {
+      shop,
+      productId: { in: list.products.map((product) => productGid(product.id)) },
+    },
+    select: { productId: true, setup: true },
+  })) {
+    if (!setups.has(row.productId)) setups.set(row.productId, []);
+    setups.get(row.productId).push(row.setup);
+  }
+  return {
+    stones,
+    products: list.products.map(({ id, title, image, variants }) => ({
+      id,
+      title,
+      image,
+      variants,
+      summary: productStoneSummary(variants, setups.get(productGid(id)) ?? []),
+    })),
+    next: list.next,
+    previous: list.previous,
+    search,
+  };
+}
 
 export const loader = async ({ request }) => {
-  const { shop, gql } = await appContext(request);
-  const [products, statuses, variants, ready] = await Promise.all([
+  const { shop, gql, plan } = await appContext(request);
+  const query = new URL(request.url).searchParams;
+  const [products, statuses, variants, ready, stones] = await Promise.all([
     countProducts(gql),
     db.productStatus.findMany({
       where: { shop: shop.shop },
@@ -17,6 +75,7 @@ export const loader = async ({ request }) => {
     }),
     countVariants(gql),
     countReady(shop.shop),
+    stoneTable({ shop: shop.shop, gql, plan, query }),
   ]);
   const done = statuses.filter((each) => each.configured >= each.variants);
   const partly = statuses.length - done.length;
@@ -28,6 +87,7 @@ export const loader = async ({ request }) => {
     missing,
     variants,
     ready,
+    stoneTable: stones,
     help: supportLinks(
       {
         whatsapp: process.env.SUPPORT_WHATSAPP,
@@ -115,6 +175,8 @@ export default function Overview() {
           </s-stack>
         </s-stack>
       </s-section>
+
+      {data.stoneTable ? <StoneTable table={data.stoneTable} /> : null}
 
       {data.help.call || data.help.whatsapp ? (
         <s-section heading="Need help setting up?">

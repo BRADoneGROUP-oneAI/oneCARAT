@@ -65,6 +65,13 @@ export default [
     route("settings/plan", "routes/app.settings.plan.jsx", {
       id: "routes/app.settings.plan",
     }),
+    route(
+      "stones/assign/:productId",
+      "routes/app.stones.assign.$productId.jsx",
+      {
+        id: "routes/app.stones.assign.$productId",
+      },
+    ),
     route("stones/:id", "routes/app.stones.$id.jsx", {
       id: "routes/app.stones.$id",
     }),
