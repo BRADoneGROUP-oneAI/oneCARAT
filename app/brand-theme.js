@@ -179,6 +179,17 @@ s-drop-zone {
   ${v("color-checkbox-bg-surface-disabled", white(0.12))}
 }
 
+/* A field with an error: Polaris fills it with light pink, made for white
+   cards, so the white text typed into it vanished. A dark red tint and a red
+   border keep the error clear and the text readable. Banners keep their own
+   colours. */
+:is(s-text-field, s-number-field, s-select, s-search-field, s-text-area, s-email-field, s-password-field, s-url-field, s-drop-zone) {
+  ${v("color-bg-surface-critical", "rgba(255, 107, 107, 0.1)")}
+  ${v("color-bg-surface-critical-hover", "rgba(255, 107, 107, 0.14)")}
+  ${v("color-border-critical", "#ff6b6b")}
+  ${v("color-border-critical-secondary", "#ff6b6b")}
+}
+
 /* Tables (products, variants, stones, history): bigger text than Polaris's
    12px, and names in white rather than link green. They turn green on
    hover, so they still read as links. */
