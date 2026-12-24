@@ -81,3 +81,13 @@ test("keepSavedKind keeps the type of a stone saved without a kind", () => {
   assert.equal(details.kind, "");
   assert.equal(details.clarity, "Eye clean");
 });
+
+test("keepSavedKind keeps the saved kind when the type is left blank", () => {
+  const saved = { kind: "natural-diamond", type: "diamond" };
+  const { details, errors } = readStoneDetails(get({ kind: "" }), saved, {
+    keepSavedKind: true,
+  });
+  assert.deepEqual(errors, {});
+  assert.equal(details.kind, "natural-diamond");
+  assert.equal(details.type, "diamond");
+});

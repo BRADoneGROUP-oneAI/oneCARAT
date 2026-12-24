@@ -62,7 +62,8 @@ export function checkSlabs(rows) {
 export function readStoneDetails(read, saved, { keepSavedKind = false } = {}) {
   const errors = {};
   const kind = stoneKind(read("kind"));
-  if (!kind && !(keepSavedKind && saved && !read("kind")))
+  const keepSaved = keepSavedKind && saved && !read("kind");
+  if (!kind && !keepSaved)
     errors.kind = "Choose the stone type";
   const placement = STONE_PLACEMENTS.some(
     (item) => item.id === read("placement"),
@@ -79,7 +80,7 @@ export function readStoneDetails(read, saved, { keepSavedKind = false } = {}) {
 
   const details = {
     type: kind?.type ?? saved?.type ?? "diamond",
-    kind: kind?.id ?? "",
+    kind: kind?.id ?? (keepSaved ? (saved.kind ?? "") : ""),
     placement,
     shape: allowed("shape", read("shape"), options.shape, "shape"),
     color: allowed("color", read("color"), options.color, "colour"),
