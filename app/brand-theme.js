@@ -1,4 +1,4 @@
-// oneCARAT brand colours for Polaris, taken from bradonegroup.com: page
+// BRAD NEXTGEN - Live Gold Rates brand colours for Polaris, taken from bradonegroup.com: page
 // #2a2930, cards and panels #222127, highlight green #87bc25. The whole app
 // is dark, and buttons are green pills with dark text, as on the site.
 //

@@ -1,7 +1,8 @@
 // Ways for a merchant to reach us for help with setup. Each is set as an
 // environment variable and left out of the app when it is blank.
 
-const SETUP_MESSAGE = "Hi, I would like help setting up oneCARAT on my store";
+const SETUP_MESSAGE =
+  "Hi, I would like help setting up BRAD NEXTGEN - Live Gold Rates on my store";
 
 // SUPPORT_WHATSAPP is a number with its country code, in any format
 // ("+91 98765 43210"). SUPPORT_CALL_URL is a booking page link or a phone
