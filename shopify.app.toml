@@ -2,7 +2,7 @@
 
 client_id = "aac45b45a9dbd69ebe85d2738aab6da8"
 name = "BRAD NEXTGEN - Live Gold Rates"
-application_url = "https://onecarat.bradonegroup.com"
+application_url = "https://bradnextgen.bradonegroup.com"
 embedded = true
 
 [access_scopes]
@@ -44,7 +44,7 @@ api_version = "2027-01"
   compliance_topics = [ "customers/data_request", "customers/redact", "shop/redact" ]
 
 [auth]
-redirect_urls = [ "https://onecarat.bradonegroup.com/auth/callback" ]
+redirect_urls = [ "https://bradnextgen.bradonegroup.com/auth/callback" ]
 
 [build]
 automatically_update_urls_on_dev = true
