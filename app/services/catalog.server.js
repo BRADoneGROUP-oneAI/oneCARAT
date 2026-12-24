@@ -159,6 +159,7 @@ export async function listProducts({
   after,
   before,
   page = 1,
+  pageSize = PAGE_SIZE,
 }) {
   // Set-up products are known to us, so read them from our own records.
   if (state === "ready" || state === "partial") {
@@ -173,17 +174,17 @@ export async function listProducts({
             : { lt: db.productStatus.fields.variants },
       },
       orderBy: { title: "asc" },
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE + 1,
+      skip: (page - 1) * pageSize,
+      take: pageSize + 1,
     });
-    const ids = rows.slice(0, PAGE_SIZE).map((row) => row.productId);
+    const ids = rows.slice(0, pageSize).map((row) => row.productId);
     const nodes = ids.length ? (await gql(PRODUCTS_BY_ID, { ids })).nodes : [];
     return {
       products: await withStatus(
         shop,
         nodes.filter((node) => node?.id),
       ),
-      next: rows.length > PAGE_SIZE ? { page: page + 1 } : null,
+      next: rows.length > pageSize ? { page: page + 1 } : null,
       previous: page > 1 ? { page: page - 1 } : null,
     };
   }
@@ -197,7 +198,7 @@ export async function listProducts({
     // Skips set-up products, but never reads more than 10 pages at once.
     for (
       let reads = 0;
-      more && found.length < PAGE_SIZE && reads < 10;
+      more && found.length < pageSize && reads < 10;
       reads += 1
     ) {
       const { products } = await gql(PRODUCT_LIST, {
@@ -219,8 +220,8 @@ export async function listProducts({
 
   const { products } = await gql(PRODUCT_LIST, {
     ...(before
-      ? { last: PAGE_SIZE, before }
-      : { first: PAGE_SIZE, after: after ?? null }),
+      ? { last: pageSize, before }
+      : { first: pageSize, after: after ?? null }),
     query,
   });
   const { pageInfo } = products;

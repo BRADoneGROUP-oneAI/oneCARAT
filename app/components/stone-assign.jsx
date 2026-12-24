@@ -105,9 +105,21 @@ function StoneList({ table }) {
           />
         </Form>
         {products.length ? (
-          products.map((product) => (
-            <ProductCard key={product.id} product={product} stones={stones} />
-          ))
+          <s-query-container>
+            <s-grid
+              gridTemplateColumns="@container (inline-size > 720px) 1fr 1fr, 1fr"
+              gap="base"
+              alignItems="start"
+            >
+              {products.map((product) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  stones={stones}
+                />
+              ))}
+            </s-grid>
+          </s-query-container>
         ) : (
           <s-box padding="large">
             <s-stack alignItems="center">
@@ -431,36 +443,33 @@ export function StoneRowsEditor({ label, rows, onChange, stones, error }) {
 
   return (
     <s-stack gap="small-200">
-      {rows.map((row, index) => {
+      {rows.map((row) => {
         const stone = stones.find((item) => item.code === row.code);
-        // Labels show once, above the first row
-        const hidden = index ? "exclusive" : undefined;
         return (
           <s-stack key={row.id} gap="small-100">
+            {/* The stone on its own line, so it reads in a narrow card */}
+            <Select
+              label="Stone"
+              value={row.code}
+              placeholder="Choose a stone"
+              onInput={(event) => pick(row.id, event.currentTarget.value)}
+              onChange={(event) => pick(row.id, event.currentTarget.value)}
+            >
+              {stones.map((item) => (
+                <s-option key={item.code} value={item.code}>
+                  {stoneLabel(item)}
+                </s-option>
+              ))}
+            </Select>
             <s-grid
-              gridTemplateColumns="minmax(200px, 3fr) minmax(100px, 1fr) minmax(80px, 1fr) auto"
+              gridTemplateColumns="1fr 1fr auto"
               gap="small-200"
               alignItems="end"
             >
-              <Select
-                label="Stone"
-                labelAccessibilityVisibility={hidden}
-                value={row.code}
-                placeholder="Choose a stone"
-                onInput={(event) => pick(row.id, event.currentTarget.value)}
-                onChange={(event) => pick(row.id, event.currentTarget.value)}
-              >
-                {stones.map((item) => (
-                  <s-option key={item.code} value={item.code}>
-                    {stoneLabel(item)}
-                  </s-option>
-                ))}
-              </Select>
               <NumberInput
                 // A picked stone sets the weight, so show its new value
                 key={`weight-${row.code}`}
                 label="Carats each"
-                labelAccessibilityVisibility={hidden}
                 value={row.weight}
                 step={0.01}
                 onInput={typed(row.id, "weight")}
@@ -470,7 +479,6 @@ export function StoneRowsEditor({ label, rows, onChange, stones, error }) {
                 // A picked side stone sets the count, so show its new value
                 key={`count-${row.code}`}
                 label="How many"
-                labelAccessibilityVisibility={hidden}
                 value={row.count}
                 inputMode="numeric"
                 onInput={typed(row.id, "count")}

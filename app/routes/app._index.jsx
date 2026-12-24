@@ -39,6 +39,8 @@ async function buildStoneTable({ shop, gql, plan, query }) {
     state: "",
     after: query.get("stoneAfter"),
     before: query.get("stoneBefore"),
+    // Ten product cards a page, two to a row
+    pageSize: 10,
   });
   const setups = new Map();
   for (const row of await db.variantSetup.findMany({
