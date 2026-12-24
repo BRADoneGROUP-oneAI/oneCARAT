@@ -53,7 +53,7 @@ export default function ImportStones() {
   useToast(fetcher);
   const { data, state } = fetcher;
   // A result only counts for the file it came from
-  const current = file === checkedFile ? data : null;
+  const current = file && file === checkedFile ? data : null;
   const preview = current?.preview;
   const busy = state !== "idle";
 

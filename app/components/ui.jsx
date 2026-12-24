@@ -43,7 +43,6 @@ export function usePolling(active) {
   }, [active]);
 }
 
-// Shows the action's { toast } once, each time an action finishes.
 // Downloads a file with fetch so App Bridge adds the session token.
 export function DownloadButton({ href, fileName, children, ...rest }) {
   const shopify = useAppBridge();
@@ -80,6 +79,7 @@ export function DownloadButton({ href, fileName, children, ...rest }) {
   );
 }
 
+// Shows the action's { toast } once, each time an action finishes.
 export function useToast(fetcher) {
   const shopify = useAppBridge();
   const { state, data } = fetcher;
