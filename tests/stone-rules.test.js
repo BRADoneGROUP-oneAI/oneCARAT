@@ -7,6 +7,7 @@ import {
   readStoneDetails,
   slabsFromForm,
 } from "../app/lib/stones.js";
+import { productStoneSummary } from "../app/lib/stoneAssign.js";
 
 const get = (o) => (n) => o[n] ?? "";
 
@@ -90,4 +91,14 @@ test("keepSavedKind keeps the saved kind when the type is left blank", () => {
   assert.deepEqual(errors, {});
   assert.equal(details.kind, "natural-diamond");
   assert.equal(details.type, "diamond");
+});
+
+test("a product's stones are summarised across its variants", () => {
+  const dia = { stones: [{ code: "DIA-1", weight: 0.5, count: 1 }] };
+  assert.equal(
+    productStoneSummary(2, [dia, dia]).text,
+    "DIA-1 \u00b7 0.5 ct \u00d71 on all 2 variants",
+  );
+  assert.equal(productStoneSummary(3, [dia, dia]).text, "Mixed");
+  assert.equal(productStoneSummary(2, []).text, "No stones");
 });

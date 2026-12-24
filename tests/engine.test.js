@@ -38,6 +38,7 @@ let db,
   sheets,
   catalog,
   sizeRules,
+  stoneAssign,
   createGql,
   runPriceUpdate;
 before(async () => {
@@ -48,6 +49,7 @@ before(async () => {
   sheets = await import("../app/services/spreadsheet.server.js");
   catalog = await import("../app/services/catalog.server.js");
   sizeRules = await import("../app/services/sizeRules.server.js");
+  stoneAssign = await import("../app/services/stoneAssign.server.js");
   ({ createGql } = await import("../app/services/gql.server.js"));
   ({ runPriceUpdate } = await import("../app/services/priceUpdate.server.js"));
 });
@@ -1023,3 +1025,109 @@ test(
     );
   },
 );
+
+const DIA = {
+  shop: SHOP,
+  code: "DIA-1",
+  title: "DIA-1",
+  type: "diamond",
+  kind: "natural-diamond",
+  slabs: [{ from: 0.01, to: 2, price: 1000 }],
+};
+const GOLD_RING = { metal: "gold", purity: 18, weight: 5.23 };
+const ringSetups = async () =>
+  Object.fromEntries(
+    (await db.variantSetup.findMany({ where: { shop: SHOP } })).map((r) => [
+      r.variantId.split("/").pop(),
+      r,
+    ]),
+  );
+
+test("applying stones to a product sets every variant and keeps other details", async () => {
+  const { gql } = await start();
+  await configure(1, "Aria Ring", 3, { 11: GOLD_RING });
+  await db.stone.create({ data: DIA });
+  const result = await stoneAssign.applyStonesToProduct({
+    shop: SHOP,
+    gql,
+    productId: "1",
+    rows: [{ code: "DIA-1", weight: "0.5", count: "1" }],
+    start: false,
+  });
+  assert.deepEqual(result, { ok: true, changed: 3 });
+  const rows = await ringSetups();
+  for (const id of ["11", "12", "13"])
+    assert.deepEqual(rows[id].setup.stones, [
+      { code: "DIA-1", weight: 0.5, count: 1 },
+    ]);
+  assert.equal(rows[11].setup.metal, "gold");
+  assert.equal(rows[11].setup.weight, 5.23);
+  assert.equal(rows[12].ready, false);
+  assert.equal(rows[13].ready, false);
+  const status = await db.productStatus.findFirst({ where: { shop: SHOP } });
+  assert.equal(status.configured, 1);
+  const queued = await db.job.findMany({
+    where: { shop: SHOP, type: "update", status: "queued" },
+  });
+  assert.equal(queued.length, 1);
+  assert.deepEqual(queued[0].params.productIds, ["gid://shopify/Product/1"]);
+});
+
+test("applying no stone rows clears stones only", async () => {
+  const { gql } = await start();
+  await configure(1, "Aria Ring", 3, { 11: GOLD_RING });
+  await db.stone.create({ data: DIA });
+  const apply = (rows) =>
+    stoneAssign.applyStonesToProduct({
+      shop: SHOP,
+      gql,
+      productId: "1",
+      rows,
+      start: false,
+    });
+  await apply([{ code: "DIA-1", weight: 0.5, count: 1 }]);
+  await apply([]);
+  const rows = await ringSetups();
+  for (const id of ["11", "12", "13"])
+    assert.deepEqual(rows[id].setup.stones, []);
+  assert.equal(rows[11].ready, true);
+});
+
+test("a stone that no longer exists is refused", async () => {
+  const { gql } = await start();
+  const result = await stoneAssign.applyStonesToProduct({
+    shop: SHOP,
+    gql,
+    productId: "1",
+    rows: [{ code: "GONE", weight: 1, count: 1 }],
+    start: false,
+  });
+  assert.equal(result.errors.stones, 'There is no stone called "GONE"');
+  assert.equal(await db.variantSetup.count({ where: { shop: SHOP } }), 0);
+});
+
+test("saving one variant's stones leaves the others alone", async () => {
+  const { gql } = await start();
+  await configure(1, "Aria Ring", 3, { 11: GOLD_RING });
+  await db.stone.create({ data: DIA });
+  const result = await stoneAssign.saveVariantStones({
+    shop: SHOP,
+    gql,
+    productId: "1",
+    changes: [
+      {
+        variantId: "gid://shopify/ProductVariant/12",
+        rows: [{ code: "DIA-1", weight: 1, count: 2 }],
+      },
+      { variantId: "gid://shopify/ProductVariant/99", rows: [] },
+    ],
+    start: false,
+  });
+  assert.deepEqual(result, { ok: true, changed: 1 });
+  const rows = await ringSetups();
+  assert.deepEqual(rows[12].setup.stones, [
+    { code: "DIA-1", weight: 1, count: 2 },
+  ]);
+  assert.deepEqual(rows[11].setup.stones, []);
+  assert.equal(rows[13], undefined);
+});
