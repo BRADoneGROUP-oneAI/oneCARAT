@@ -6,9 +6,21 @@ const SETUP_MESSAGE =
 
 // SUPPORT_WHATSAPP is a number with its country code, in any format
 // ("+91 98765 43210"). SUPPORT_CALL_URL is a booking page link or a phone
-// number.
-export function supportLinks({ whatsapp, call } = {}, shop = "") {
+// number. SUPPORT_EMAIL is the address that setup call requests go to.
+export function supportLinks({ whatsapp, call, email } = {}, shop = "") {
   const links = {};
+  const address = String(email ?? "").trim();
+  if (/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(address)) {
+    const subject = "Book a setup call";
+    const body = [
+      "Hi,",
+      "",
+      "I would like to book a setup call for BRAD NEXTGEN Live Gold Rates.",
+      ...(shop ? [`Store: ${shop}`] : []),
+      "Times that suit me:",
+    ].join("\n");
+    links.email = `mailto:${address}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  }
   const digits = String(whatsapp ?? "").replace(/\D/g, "");
   if (digits.length >= 8 && digits.length <= 15) {
     const text = shop ? `${SETUP_MESSAGE} (${shop}).` : `${SETUP_MESSAGE}.`;

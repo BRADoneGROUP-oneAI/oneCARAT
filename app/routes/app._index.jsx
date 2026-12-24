@@ -113,6 +113,7 @@ export const loader = async ({ request }) => {
       {
         whatsapp: process.env.SUPPORT_WHATSAPP,
         call: process.env.SUPPORT_CALL_URL,
+        email: process.env.SUPPORT_EMAIL,
       },
       shop.shop,
     ),
@@ -218,6 +219,20 @@ export default function Overview() {
                 </s-button>
               ) : null}
             </s-stack>
+          </s-stack>
+        </s-section>
+      ) : null}
+
+      {data.help.email ? (
+        <s-section slot="aside" heading="Book a setup call">
+          <s-stack gap="base">
+            <s-paragraph>
+              Our team can set up your metal rates, stones and products with you
+              on a call. Email us and we will find a time.
+            </s-paragraph>
+            <s-button variant="primary" href={data.help.email} target="_blank">
+              Email us to book
+            </s-button>
           </s-stack>
         </s-section>
       ) : null}
