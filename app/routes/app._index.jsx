@@ -21,6 +21,7 @@ async function buildStoneTable({ shop, gql, plan, query }) {
   if (!plan.stones) return null;
   const search = (query.get("stoneSearch") ?? "").slice(0, 100);
   const stones = Object.values(await stonesByCode(shop)).map((stone) => ({
+    id: stone.id,
     code: stone.code,
     title: stone.title,
     placement: stone.placement,

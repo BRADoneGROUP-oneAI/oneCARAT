@@ -4,6 +4,7 @@ import { boundary } from "@shopify/shopify-app-react-router/server";
 import { PricePreview } from "../components/price-preview";
 import { ProductLinks } from "../components/product-links";
 import { Fields, NumberInput, SaveForm, Select } from "../components/ui";
+import { StoneNote } from "../components/stone-assign";
 import { stoneLabel } from "../lib/stoneAssign";
 import { METALS, enabledKarats, stoneSummary } from "../lib/metals";
 import {
@@ -65,6 +66,7 @@ export const loader = async ({ request, params }) => {
       stones.map((stone) => [
         stone.code,
         {
+          id: stone.id,
           code: stone.code,
           title: stone.title,
           type: stone.type,
@@ -574,7 +576,7 @@ function StoneRow({ row, stones, onChange, onRemove }) {
           onClick={onRemove}
         />
       </s-grid>
-      {stone?.details ? <s-text color="subdued">{stone.details}</s-text> : null}
+      <StoneNote stone={stone} />
     </s-stack>
   );
 }

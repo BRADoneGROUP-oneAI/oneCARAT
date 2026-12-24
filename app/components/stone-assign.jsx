@@ -378,6 +378,23 @@ function VariantList({ loader, url, stones }) {
   );
 }
 
+// The picked stone's details, and a nudge to add its carat weight when it
+// was saved before stones had one, since only then can it be filled in.
+export function StoneNote({ stone }) {
+  if (!stone) return null;
+  return (
+    <s-stack gap="small-100">
+      {stone.details ? <s-text color="subdued">{stone.details}</s-text> : null}
+      {stone.weight ? null : (
+        <s-text tone="caution">
+          This stone has no carat weight yet, so it can&apos;t be filled in.{" "}
+          <s-link href={`/app/stones/${stone.id}`}>Add its weight</s-link>
+        </s-text>
+      )}
+    </s-stack>
+  );
+}
+
 // Stone, carats each and count rows. `rows` are [{ id, code, weight, count }]
 // as text; every edit hands the whole new list to `onChange`. `label` names
 // whose stones these are, for screen readers.
@@ -468,9 +485,7 @@ export function StoneRowsEditor({ label, rows, onChange, stones, error }) {
                 }
               />
             </s-grid>
-            {stone?.details ? (
-              <s-text color="subdued">{stone.details}</s-text>
-            ) : null}
+            <StoneNote stone={stone} />
           </s-stack>
         );
       })}
