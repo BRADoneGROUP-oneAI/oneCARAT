@@ -10,6 +10,8 @@ import {
   STONE_KINDS,
   STONE_PLACEMENTS,
   STONE_SHAPES,
+  stoneKind,
+  stoneOptions,
 } from "../lib/metals.js";
 import { toNumber } from "../lib/numbers.js";
 import {
@@ -140,7 +142,7 @@ export async function readStoneSheet(buffer, { fileName, saved = {} }) {
     const group = groups.get(code);
 
     for (const key of DETAIL_KEYS) {
-      let value = text(raw[key]);
+      let value = text(raw[key]).slice(0, 80);
       if (key === "kind") value = kindId(value);
       if (key === "placement" && value) {
         const id = placementId(value);
@@ -174,8 +176,17 @@ export async function readStoneSheet(buffer, { fileName, saved = {} }) {
         message: `Row ${group.row}: ${message}`,
       });
     const old = saved[code];
+    // A detail column missing from the sheet keeps what is saved.
+    const given = (name) =>
+      group.details[name] ??
+      (old && !(name in columns) ? String(old[name] ?? "") : "");
+    const options = stoneOptions({
+      kind: stoneKind(given("kind"))?.id ?? old?.kind,
+      placement: given("placement") === "side" ? "side" : "main",
+    });
     const { details, errors } = readStoneDetails(
-      (name) => group.details[name] ?? "",
+      (name) =>
+        options[name]?.find((item) => same(item, given(name))) ?? given(name),
       old,
       { keepSavedKind: true },
     );
@@ -200,13 +211,16 @@ export async function readStoneSheet(buffer, { fileName, saved = {} }) {
 // Saves every stone together, so a failure leaves nothing half done.
 export async function importStones({ shop, stones }) {
   await db.$transaction(
-    stones.map(({ code, isNew, ...fields }) =>
-      db.stone.upsert({
-        where: { shop_code: { shop, code } },
-        create: { shop, code, ...fields },
+    stones.map((stone) => {
+      const fields = { ...stone };
+      delete fields.code;
+      delete fields.isNew;
+      return db.stone.upsert({
+        where: { shop_code: { shop, code: stone.code } },
+        create: { shop, code: stone.code, ...fields },
         update: fields,
-      }),
-    ),
+      });
+    }),
   );
   const added = stones.filter((stone) => stone.isNew).length;
   return { added, updated: stones.length - added };

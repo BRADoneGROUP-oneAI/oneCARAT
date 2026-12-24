@@ -145,3 +145,14 @@ test("overlapping ranges and a missing stone type are problems", async () => {
   const noKind = await sheet("B-1,,,Main,,,,,,0,0.3,1");
   assert.match(noKind.problems[0].message, /Choose the stone type/);
 });
+
+test("a blank type on a saved lab-grown stone still allows fancy colours", () => {
+  const saved = { kind: "lab-grown-diamond", type: "diamond" };
+  const { details, errors } = readStoneDetails(
+    get({ kind: "", color: "Fancy Yellow" }),
+    saved,
+    { keepSavedKind: true },
+  );
+  assert.deepEqual(errors, {});
+  assert.equal(details.color, "Fancy Yellow");
+});

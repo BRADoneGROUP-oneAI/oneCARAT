@@ -16,7 +16,7 @@ import { countReady, stonesByCode } from "../services/setups.server";
 
 // One page of products with the stones their variants carry. Its own search
 // and page params, so the Products page's are never touched.
-async function stoneTable({ shop, gql, plan, query }) {
+async function buildStoneTable({ shop, gql, plan, query }) {
   if (!plan.stones) return null;
   const search = (query.get("stoneSearch") ?? "").slice(0, 100);
   const stones = Object.values(await stonesByCode(shop)).map(
@@ -62,6 +62,23 @@ async function stoneTable({ shop, gql, plan, query }) {
     previous: list.previous,
     search,
   };
+}
+
+async function stoneTable(args) {
+  try {
+    return await buildStoneTable(args);
+  } catch (error) {
+    console.error("Overview stone table failed", error);
+    return {
+      stones: [],
+      products: [],
+      next: null,
+      previous: null,
+      search: "",
+      problem:
+        "Your products couldn't be loaded. Refresh the page to try again.",
+    };
+  }
 }
 
 export const loader = async ({ request }) => {

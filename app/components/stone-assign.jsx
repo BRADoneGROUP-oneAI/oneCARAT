@@ -35,6 +35,12 @@ const appendRows = (body, prefix, rows) =>
   });
 
 export function StoneTable({ table }) {
+  if (table.problem)
+    return (
+      <s-section heading="Stones on your products">
+        <s-banner tone="critical">{table.problem}</s-banner>
+      </s-section>
+    );
   if (!table.stones.length)
     return (
       <s-section heading="Stones on your products">

@@ -63,14 +63,16 @@ export function readStoneDetails(read, saved, { keepSavedKind = false } = {}) {
   const errors = {};
   const kind = stoneKind(read("kind"));
   const keepSaved = keepSavedKind && saved && !read("kind");
-  if (!kind && !keepSaved)
-    errors.kind = "Choose the stone type";
+  if (!kind && !keepSaved) errors.kind = "Choose the stone type";
   const placement = STONE_PLACEMENTS.some(
     (item) => item.id === read("placement"),
   )
     ? read("placement")
     : "main";
-  const options = stoneOptions({ kind: kind?.id, placement });
+  const options = stoneOptions({
+    kind: kind?.id ?? (keepSaved ? saved.kind : undefined),
+    placement,
+  });
   const allowed = (field, value, list, label) => {
     if (!value || list.includes(value) || value === saved?.[field])
       return value;

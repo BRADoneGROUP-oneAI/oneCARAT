@@ -1137,7 +1137,12 @@ test("saving one variant's stones leaves the others alone", async () => {
 const stoneState = async () =>
   (
     await db.stone.findMany({ where: { shop: SHOP }, orderBy: { code: "asc" } })
-  ).map(({ id, updatedAt, ...rest }) => rest);
+  ).map((row) => {
+    const rest = { ...row };
+    delete rest.id;
+    delete rest.updatedAt;
+    return rest;
+  });
 
 test("stones round-trip through the sheet", async () => {
   await db.stone.create({
@@ -1246,4 +1251,54 @@ test("the stone template has an example and the allowed values", async () => {
   assert.deepEqual(problems, []);
   assert.equal(stones[0].code, "RD-G-VS1");
   assert.equal(stones[0].slabs.length, 2);
+});
+
+test("sheet grades match without regard to case and names are capped", async () => {
+  const long = "N".repeat(100);
+  const csv = Buffer.from(
+    STONE_HEAD +
+      `CASE-1,${long},natural diamond,main,,round,g,vs1,excellent,0,1,5\n`,
+  );
+  const { stones, problems } = await stoneSheet.readStoneSheet(csv, {
+    fileName: "x.csv",
+    saved: {},
+  });
+  assert.deepEqual(problems, []);
+  assert.equal(stones[0].shape, "Round");
+  assert.equal(stones[0].color, "G");
+  assert.equal(stones[0].clarity, "VS1");
+  assert.equal(stones[0].cut, "Excellent");
+  assert.equal(stones[0].title.length, 80);
+});
+
+test("a sheet without detail columns keeps an existing stone's details", async () => {
+  await db.stone.create({
+    data: {
+      ...DIA,
+      placement: "side",
+      stoneCount: 12,
+      shape: "Round",
+      color: "G",
+      clarity: "VS1",
+      cut: "Excellent",
+    },
+  });
+  const csv = Buffer.from(
+    "Stone ID,From ct,To ct,Price per ct\nDIA-1,0,0.5,10\n",
+  );
+  const result = await stoneSheet.importStoneSheet({
+    shop: SHOP,
+    buffer: csv,
+    fileName: "x.csv",
+    commit: true,
+  });
+  assert.deepEqual(result.preview.problems, []);
+  const [row] = await stoneState();
+  assert.deepEqual(row.slabs, [{ from: 0, to: 0.5, price: 10 }]);
+  assert.equal(row.placement, "side");
+  assert.equal(row.stoneCount, 12);
+  assert.equal(row.shape, "Round");
+  assert.equal(row.color, "G");
+  assert.equal(row.clarity, "VS1");
+  assert.equal(row.cut, "Excellent");
 });
