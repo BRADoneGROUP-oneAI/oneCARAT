@@ -1,4 +1,4 @@
-# BRAD NEXTGEN - Live Gold Rates
+# BRAD NEXTGEN Live Gold Rates
 
 A Shopify app for jewellers. It works out each variant's price from live metal rates, making charges, stones and tax, then updates Shopify. Design notes and the reasons behind them: `docs/superpowers/specs/2026-12-16-metal-price-editor-design.md`.
 
