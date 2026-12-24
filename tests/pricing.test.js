@@ -255,3 +255,43 @@ test("breakup rows always add up to the price", () => {
         );
       }
 });
+
+test("a stone without a carat weight is kept but adds nothing to the price", () => {
+  const stones = {
+    "RD-VVS": {
+      type: "diamond",
+      slabs: [{ from: 0.01, to: 0.5, price: 35000 }],
+    },
+  };
+  const raw = {
+    metal: "gold",
+    purity: 18,
+    weight: 1,
+    taxPct: 0,
+    stones: [{ code: "RD-VVS", weight: "", count: 3 }],
+  };
+  const { setup: parsed, errors } = parseSetup(raw, { stones });
+  assert.deepEqual(errors, {});
+  assert.deepEqual(parsed.stones, [{ code: "RD-VVS", weight: null, count: 3 }]);
+  assert.equal(price(raw, {}, stones).price, 9600);
+  // A weight that is given must still be above 0
+  assert.match(
+    parseSetup(
+      { ...raw, stones: [{ code: "RD-VVS", weight: "0" }] },
+      { stones },
+    ).errors.stones,
+    /above 0/,
+  );
+});
+
+test("stone rows read without a weight when there is none", async () => {
+  const { stoneRowText } = await import("../app/lib/stoneAssign.js");
+  assert.equal(
+    stoneRowText({ code: "RD-1", weight: 0.1, count: 2 }),
+    "RD-1 · 0.1 ct ×2",
+  );
+  assert.equal(
+    stoneRowText({ code: "RD-1", weight: null, count: 2 }),
+    "RD-1 ×2",
+  );
+});

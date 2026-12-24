@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Form, useFetcher, useNavigation, useSubmit } from "react-router";
 import { plural } from "../lib/numbers";
-import { sameStones, stoneLabel } from "../lib/stoneAssign";
+import { sameStones, stoneLabel, stoneRowText } from "../lib/stoneAssign";
 import { NumberInput, Select, on, useFormChange, useToast } from "./ui";
 
 // Stone rows being edited keep what was typed, as text.
@@ -9,7 +9,7 @@ const toDraft = (stones) =>
   stones.map((stone, id) => ({
     id,
     code: stone.code,
-    weight: String(stone.weight),
+    weight: stone.weight ? String(stone.weight) : "",
     count: String(stone.count),
   }));
 
@@ -19,14 +19,12 @@ const toStones = (rows) =>
     .filter((row) => row.code || row.weight.trim() !== "")
     .map((row) => ({
       code: row.code,
-      weight: Number(row.weight),
+      weight: row.weight.trim() === "" ? null : Number(row.weight),
       count: row.count.trim() === "" ? 1 : Number(row.count),
     }));
 
 const stonesText = (stones) =>
-  stones.length
-    ? stones.map((s) => `${s.code} · ${s.weight} ct ×${s.count}`).join(", ")
-    : "No stones";
+  stones.length ? stones.map(stoneRowText).join(", ") : "No stones";
 
 const appendRows = (body, prefix, rows) =>
   rows.forEach((row, index) => {
@@ -435,17 +433,25 @@ function VariantList({ loader, url, stones }) {
   );
 }
 
-// The picked stone's details, and a nudge to add its carat weight when it
-// was saved before stones had one, since only then can it be filled in.
-export function StoneNote({ stone }) {
+// The picked stone's details, and a note when the row has no carat weight:
+// the stone is then listed on the product but adds nothing to the price.
+export function StoneNote({ stone, weight }) {
   if (!stone) return null;
   return (
     <s-stack gap="small-100">
       {stone.details ? <s-text color="subdued">{stone.details}</s-text> : null}
-      {stone.weight ? null : (
-        <s-text tone="caution">
-          This stone has no carat weight yet, so it can&apos;t be filled in.{" "}
-          <s-link href={`/app/stones/${stone.id}`}>Add its weight</s-link>
+      {String(weight ?? "").trim() ? null : (
+        <s-text color="subdued">
+          No carat weight, so this stone adds nothing to the price.
+          {stone.weight ? null : (
+            <>
+              {" "}
+              <s-link href={`/app/stones/${stone.id}`}>
+                Save a weight with the stone
+              </s-link>{" "}
+              to fill it in for you.
+            </>
+          )}
         </s-text>
       )}
     </s-stack>
@@ -538,7 +544,7 @@ export function StoneRowsEditor({ label, rows, onChange, stones, error }) {
                 }
               />
             </s-grid>
-            <StoneNote stone={stone} />
+            <StoneNote stone={stone} weight={row.weight} />
           </s-stack>
         );
       })}

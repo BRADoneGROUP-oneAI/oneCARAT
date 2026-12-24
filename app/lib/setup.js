@@ -96,7 +96,9 @@ export function parseSetup(raw, { stoneCodes, stones } = {}) {
     if (!code) errors.stones = "Choose a stone for each stone row";
     else if (stoneCodes && !stoneCodes.has(code))
       errors.stones = `There is no stone called "${code}"`;
-    else if (!(weight > 0))
+    // The weight is optional: without one the stone is listed but adds
+    // nothing to the price
+    else if (weight !== null && !(weight > 0))
       errors.stones = `Enter a carat weight above 0 for ${code}`;
     else if (!(Number.isInteger(count) && count > 0))
       errors.stones = `Enter a whole number of stones for ${code}`;

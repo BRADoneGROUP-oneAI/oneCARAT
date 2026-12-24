@@ -562,6 +562,10 @@ function StoneRow({ row, stones, onChange, onRemove }) {
           name={`stone.${row.id}.weight`}
           value={values.weight}
           step={0.01}
+          onInput={(event) => {
+            const weight = event.currentTarget.value;
+            setValues((current) => ({ ...current, weight }));
+          }}
         />
         <NumberInput
           key={`count-${filled}`}
@@ -576,7 +580,7 @@ function StoneRow({ row, stones, onChange, onRemove }) {
           onClick={onRemove}
         />
       </s-grid>
-      <StoneNote stone={stone} />
+      <StoneNote stone={stone} weight={values.weight} />
     </s-stack>
   );
 }

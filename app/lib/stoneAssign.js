@@ -23,9 +23,7 @@ export function productStoneSummary(variantCount, setups) {
     withStones.length === variantCount &&
     withStones.every((setup) => sameStones(setup.stones, first))
   ) {
-    const rows = first
-      .map((s) => `${s.code} · ${s.weight} ct ×${s.count}`)
-      .join(", ");
+    const rows = first.map(stoneRowText).join(", ");
     return {
       text: `${rows} on all ${variantCount} variants`,
       stones: first,
@@ -40,4 +38,12 @@ export function stoneLabel(stone) {
   return stone.title && stone.title !== stone.code
     ? `${stone.title} (${stone.code})`
     : stone.code;
+}
+
+// "RD-1 · 0.1 ct ×2", or "RD-1 ×2" for a row without a carat weight.
+export function stoneRowText({ code, weight, count }) {
+  return (
+    [code, weight ? `${weight} ct` : null].filter(Boolean).join(" · ") +
+    ` ×${count}`
+  );
 }

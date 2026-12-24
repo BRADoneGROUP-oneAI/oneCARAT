@@ -61,6 +61,8 @@ export function calculatePrice(
   for (const row of setup.stones) {
     const stone = stones?.[row.code];
     if (!stone) return fail(`The stone "${row.code}" no longer exists`);
+    // Without a carat weight the stone is listed but not priced
+    if (!row.weight) continue;
     const slab = findSlab(stone.slabs, row.weight);
     if (!slab)
       return fail(
