@@ -113,7 +113,7 @@ export const loader = async ({ request }) => {
       {
         whatsapp: process.env.SUPPORT_WHATSAPP,
         call: process.env.SUPPORT_CALL_URL,
-        email: process.env.SUPPORT_EMAIL,
+        email: process.env.SUPPORT_EMAIL || undefined,
       },
       shop.shop,
     ),

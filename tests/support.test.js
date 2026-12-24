@@ -3,9 +3,20 @@ import assert from "node:assert/strict";
 import { supportLinks } from "../app/lib/support.js";
 
 test("help links are left out until they are set", () => {
-  assert.deepEqual(supportLinks({}), {});
-  assert.deepEqual(supportLinks({ whatsapp: "", call: "  " }), {});
-  assert.deepEqual(supportLinks({ whatsapp: "123", call: "abc" }), {});
+  const without = (links) => ({ ...links, email: undefined });
+  assert.deepEqual(without(supportLinks({})), { email: undefined });
+  assert.deepEqual(without(supportLinks({ whatsapp: "", call: "  " })), {
+    email: undefined,
+  });
+  assert.deepEqual(without(supportLinks({ whatsapp: "123", call: "abc" })), {
+    email: undefined,
+  });
+});
+
+test("setup calls are emailed to connect@bradonegroup.com", () => {
+  assert.ok(
+    supportLinks({}).email.startsWith("mailto:connect@bradonegroup.com?"),
+  );
 });
 
 test("WhatsApp opens a chat with the number and a setup message", () => {

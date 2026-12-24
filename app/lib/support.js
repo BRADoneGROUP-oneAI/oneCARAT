@@ -6,8 +6,14 @@ const SETUP_MESSAGE =
 
 // SUPPORT_WHATSAPP is a number with its country code, in any format
 // ("+91 98765 43210"). SUPPORT_CALL_URL is a booking page link or a phone
-// number. SUPPORT_EMAIL is the address that setup call requests go to.
-export function supportLinks({ whatsapp, call, email } = {}, shop = "") {
+// number. Setup call requests are emailed to SUPPORT_EMAIL, or to our
+// address when it is not set.
+export const SUPPORT_EMAIL = "connect@bradonegroup.com";
+
+export function supportLinks(
+  { whatsapp, call, email = SUPPORT_EMAIL } = {},
+  shop = "",
+) {
   const links = {};
   const address = String(email ?? "").trim();
   if (/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(address)) {
