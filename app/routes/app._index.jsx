@@ -237,8 +237,11 @@ export default function Overview() {
               on a call. Email us and we will find a time.
             </s-paragraph>
             <s-button variant="primary" href={data.help.email} target="_blank">
-              Email us to book
+              Email us in Gmail
             </s-button>
+            <s-text color="subdued">
+              Or write to {data.help.emailAddress} from any email app.
+            </s-text>
           </s-stack>
         </s-section>
       ) : null}

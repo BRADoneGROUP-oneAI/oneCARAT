@@ -3,20 +3,20 @@ import assert from "node:assert/strict";
 import { supportLinks } from "../app/lib/support.js";
 
 test("help links are left out until they are set", () => {
-  const without = (links) => ({ ...links, email: undefined });
-  assert.deepEqual(without(supportLinks({})), { email: undefined });
-  assert.deepEqual(without(supportLinks({ whatsapp: "", call: "  " })), {
-    email: undefined,
-  });
-  assert.deepEqual(without(supportLinks({ whatsapp: "123", call: "abc" })), {
-    email: undefined,
-  });
+  // The email link is always there, with our address
+  const others = (links) => {
+    const rest = { ...links };
+    delete rest.email;
+    delete rest.emailAddress;
+    return rest;
+  };
+  assert.deepEqual(others(supportLinks({})), {});
+  assert.deepEqual(others(supportLinks({ whatsapp: "", call: "  " })), {});
+  assert.deepEqual(others(supportLinks({ whatsapp: "123", call: "abc" })), {});
 });
 
 test("setup calls are emailed to connect@bradonegroup.com", () => {
-  assert.ok(
-    supportLinks({}).email.startsWith("mailto:connect@bradonegroup.com?"),
-  );
+  assert.ok(supportLinks({}).emailAddress === "connect@bradonegroup.com");
 });
 
 test("WhatsApp opens a chat with the number and a setup message", () => {
@@ -45,9 +45,10 @@ test("the setup call card emails us with the store filled in", () => {
     { email: "help@example.com" },
     "demo.myshopify.com",
   );
-  assert.ok(email.startsWith("mailto:help@example.com?subject="));
-  const text = decodeURIComponent(email);
-  assert.match(text, /subject=Book a setup call/);
+  assert.ok(email.startsWith("https://mail.google.com/mail/?view=cm"));
+  assert.match(decodeURIComponent(email), /to=help@example\.com/);
+  const text = decodeURIComponent(email.replaceAll("+", " "));
+  assert.match(text, /su=Book a setup call/);
   assert.match(text, /Store: demo\.myshopify\.com/);
   assert.equal(supportLinks({ email: "not an address" }).email, undefined);
   assert.equal(supportLinks({ email: "" }).email, undefined);

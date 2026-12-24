@@ -25,7 +25,17 @@ export function supportLinks(
       ...(shop ? [`Store: ${shop}`] : []),
       "Times that suit me:",
     ].join("\n");
-    links.email = `mailto:${address}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    // The admin runs the app in a frame that blocks mailto links, so the
+    // button opens Gmail's compose window in a new tab; the address is shown
+    // too, for other email apps.
+    links.emailAddress = address;
+    links.email = `https://mail.google.com/mail/?${new URLSearchParams({
+      view: "cm",
+      fs: "1",
+      to: address,
+      su: subject,
+      body,
+    })}`;
   }
   const digits = String(whatsapp ?? "").replace(/\D/g, "");
   if (digits.length >= 8 && digits.length <= 15) {
