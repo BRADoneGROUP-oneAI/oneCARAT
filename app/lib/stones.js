@@ -101,3 +101,22 @@ export function readStoneDetails(read, saved, { keepSavedKind = false } = {}) {
   }
   return { details, errors };
 }
+
+// The carat weight of one stone: { weight } or { error }. It must fall in
+// one of the stone's weight ranges, or the stone could not be priced. With
+// keepSaved, a blank weight keeps the saved stone's, which older stones may
+// not have.
+export function readStoneWeight(text, { saved, slabs, keepSaved = false }) {
+  const weight = toNumber(text);
+  if (weight === null) {
+    if (keepSaved && saved) return { weight: saved.weight ?? null };
+    return { error: "Enter the carat weight of one stone" };
+  }
+  if (!(weight > 0 && weight <= 1000))
+    return { error: "Enter a carat weight above 0" };
+  if (slabs && !slabs.some((slab) => weight >= slab.from && weight <= slab.to))
+    return {
+      error: `None of the weight ranges covers ${weight} ct. Add a range for it or change the weight.`,
+    };
+  return { weight };
+}

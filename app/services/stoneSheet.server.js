@@ -19,6 +19,7 @@ import {
   checkStoneCode,
   normalizeStoneCode,
   readStoneDetails,
+  readStoneWeight,
 } from "../lib/stones.js";
 import { readTable } from "./spreadsheet.server.js";
 
@@ -28,6 +29,7 @@ export const STONE_COLUMNS = [
   { key: "kind", header: "Stone type", width: 20 },
   { key: "placement", header: "Main or side", width: 14 },
   { key: "stoneCount", header: "Number of stones", width: 16 },
+  { key: "weight", header: "Carat weight (each)", width: 18 },
   { key: "shape", header: "Shape", width: 14 },
   { key: "color", header: "Colour", width: 14 },
   { key: "clarity", header: "Clarity", width: 12 },
@@ -42,6 +44,7 @@ const DETAIL_KEYS = [
   "kind",
   "placement",
   "stoneCount",
+  "weight",
   "shape",
   "color",
   "clarity",
@@ -63,6 +66,7 @@ export function stoneRows(stones) {
       kind: STONE_KINDS.find((kind) => kind.id === stone.kind)?.label ?? "",
       placement: stone.placement === "side" ? "Side" : "Main",
       stoneCount: stone.stoneCount ?? "",
+      weight: stone.weight ?? "",
       shape: stone.shape,
       color: stone.color,
       clarity: stone.clarity,
@@ -195,11 +199,18 @@ export async function readStoneSheet(buffer, { fileName, saved = {} }) {
       group.slabs.map(({ from, to, price }) => ({ from, to, price })),
     );
     if (error) complain(error);
+    const { weight, error: weightError } = readStoneWeight(given("weight"), {
+      saved: old,
+      slabs: error ? null : slabs,
+      keepSaved: true,
+    });
+    if (weightError) complain(weightError);
     if (problems.length > before) continue;
     stones.push({
       code,
       title: group.details.title ?? old?.title ?? code,
       ...details,
+      weight,
       slabs,
       isNew: !old,
     });
@@ -259,6 +270,7 @@ const EXAMPLE = {
   kind: "natural-diamond",
   placement: "main",
   stoneCount: null,
+  weight: 0.5,
   shape: "Round",
   color: "G",
   clarity: "VS1",

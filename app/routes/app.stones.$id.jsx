@@ -10,6 +10,7 @@ import {
   checkStoneCode,
   normalizeStoneCode,
   readStoneDetails,
+  readStoneWeight,
   slabsFromForm,
 } from "../lib/stones";
 import { appContext } from "../services/context.server";
@@ -76,10 +77,14 @@ export const action = async ({ request, params }) => {
   const { details, errors: detailErrors } = readStoneDetails(read, stone);
   Object.assign(errors, detailErrors);
   const { slabs, error } = checkSlabs(slabsFromForm(form));
+  const { weight, error: weightError } = readStoneWeight(read("weight"), {
+    slabs,
+  });
+  if (weightError) errors.weight = weightError;
   if (error || Object.keys(errors).length)
     return { errors, problem: error ?? Object.values(errors)[0] };
 
-  const fields = { title: read("title") || code, ...details, slabs };
+  const fields = { title: read("title") || code, ...details, weight, slabs };
   if (stone) {
     await db.stone.updateMany({
       where: { id: stone.id, shop: shop.shop },
@@ -224,6 +229,15 @@ function StoneDetails({ stone, errors }) {
           {choice("color", "Colour", options.color, saved.color)}
           {choice("clarity", "Clarity", options.clarity, saved.clarity)}
           {choice("cut", "Cut grade", options.cut, saved.cut)}
+          <NumberInput
+            label="Carat weight (each)"
+            name="weight"
+            value={stone?.weight}
+            step={0.01}
+            required
+            error={errors.weight}
+            details="Filled in for you wherever you pick this stone"
+          />
           {placement === "side" ? (
             <NumberInput
               label="Number of stones"

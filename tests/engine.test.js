@@ -1190,7 +1190,7 @@ test("stones round-trip through the sheet", async () => {
 });
 
 const STONE_HEAD =
-  "Stone ID,Name,Stone type,Main or side,Number of stones,Shape,Colour,Clarity,Cut,From ct,To ct,Price per ct\n";
+  "Stone ID,Name,Stone type,Main or side,Number of stones,Shape,Colour,Clarity,Cut,From ct,To ct,Price per ct,Carat weight (each)\n";
 
 test("importing replaces an existing stone's ranges and adds new stones", async () => {
   await db.stone.create({ data: DIA });
@@ -1198,7 +1198,7 @@ test("importing replaces an existing stone's ranges and adds new stones", async 
     STONE_HEAD +
       "DIA-1,,Natural diamond,Main,,,,,,0,0.5,10\n" +
       "DIA-1,,,,,,,,,0.5,1,20\n" +
-      "NEW-1,New one,Moissanite,Main,,Round,,,,0,1,5\n",
+      "NEW-1,New one,Moissanite,Main,,Round,,,,0,1,5,0.5\n",
   );
   const result = await stoneSheet.importStoneSheet({
     shop: SHOP,
@@ -1228,7 +1228,7 @@ test("a sheet with any problem saves nothing", async () => {
   const csv = Buffer.from(
     STONE_HEAD +
       "DIA-1,,Natural diamond,Main,,,,,,0,0.5,10\n" +
-      "NEW-1,,,Main,,,,,,0,1,5\n",
+      "NEW-1,,,Main,,,,,,0,1,5,0.5\n",
   );
   const result = await stoneSheet.importStoneSheet({
     shop: SHOP,
@@ -1257,7 +1257,7 @@ test("sheet grades match without regard to case and names are capped", async () 
   const long = "N".repeat(100);
   const csv = Buffer.from(
     STONE_HEAD +
-      `CASE-1,${long},natural diamond,main,,round,g,vs1,excellent,0,1,5\n`,
+      `CASE-1,${long},natural diamond,main,,round,g,vs1,excellent,0,1,5,0.5\n`,
   );
   const { stones, problems } = await stoneSheet.readStoneSheet(csv, {
     fileName: "x.csv",
@@ -1301,4 +1301,56 @@ test("a sheet without detail columns keeps an existing stone's details", async (
   assert.equal(row.color, "G");
   assert.equal(row.clarity, "VS1");
   assert.equal(row.cut, "Excellent");
+});
+
+test("a stone's weight is saved from the sheet and must fit a range", async () => {
+  const csv = (weight) =>
+    Buffer.from(
+      STONE_HEAD + `W-1,,Natural diamond,Main,,,,,,0.1,0.5,10,${weight}\n`,
+    );
+  const good = await stoneSheet.readStoneSheet(csv("0.3"), {
+    fileName: "x.csv",
+    saved: {},
+  });
+  assert.deepEqual(good.problems, []);
+  assert.equal(good.stones[0].weight, 0.3);
+  const outside = await stoneSheet.readStoneSheet(csv("2"), {
+    fileName: "x.csv",
+    saved: {},
+  });
+  assert.match(
+    outside.problems[0].message,
+    /None of the weight ranges covers 2 ct/,
+  );
+  const missing = await stoneSheet.readStoneSheet(csv(""), {
+    fileName: "x.csv",
+    saved: {},
+  });
+  assert.match(
+    missing.problems[0].message,
+    /Enter the carat weight of one stone/,
+  );
+});
+
+test("a stone row without a weight uses the stone's own weight and count", async () => {
+  await db.stone.create({
+    data: {
+      ...DIA,
+      code: "SIDE-1",
+      placement: "side",
+      stoneCount: 24,
+      weight: 0.01,
+    },
+  });
+  await db.stone.create({ data: { ...DIA, weight: 0.4 } });
+  const stones = await setups.stonesByCode(SHOP);
+  const { setup, errors } = parseSetup(
+    { stones: [{ code: "DIA-1" }, { code: "SIDE-1", weight: "", count: "" }] },
+    { stones },
+  );
+  assert.deepEqual(errors, {});
+  assert.deepEqual(setup.stones, [
+    { code: "DIA-1", weight: 0.4, count: 1 },
+    { code: "SIDE-1", weight: 0.01, count: 24 },
+  ]);
 });

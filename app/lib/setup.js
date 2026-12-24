@@ -37,7 +37,10 @@ export function emptySetup() {
 
 // Cleans raw input and returns { setup, errors }. `errors` maps a field to a
 // message a merchant can act on.
-export function parseSetup(raw, { stoneCodes } = {}) {
+// `stones` (the shop's stones by code) fills a stone row's blank carat weight
+// and count from the stone itself.
+export function parseSetup(raw, { stoneCodes, stones } = {}) {
+  if (!stoneCodes && stones) stoneCodes = new Set(Object.keys(stones));
   const setup = emptySetup();
   const errors = {};
 
@@ -83,8 +86,12 @@ export function parseSetup(raw, { stoneCodes } = {}) {
 
   for (const row of raw.stones ?? []) {
     const code = String(row.code ?? "").trim();
-    const weight = toNumber(row.weight);
-    const count = toNumber(row.count) ?? 1;
+    const stone = stones?.[code];
+    const weight =
+      toNumber(row.weight) ?? (code ? (stone?.weight ?? null) : null);
+    const count =
+      toNumber(row.count) ??
+      (stone?.placement === "side" && stone.stoneCount ? stone.stoneCount : 1);
     if (!code && weight === null) continue;
     if (!code) errors.stones = "Choose a stone for each stone row";
     else if (stoneCodes && !stoneCodes.has(code))

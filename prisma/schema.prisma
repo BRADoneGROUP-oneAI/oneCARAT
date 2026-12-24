@@ -91,6 +91,9 @@ model Stone {
   placement  String   @default("main")
   // How many side stones. Blank for main stones.
   stoneCount Int?
+  // Carat weight of one stone. Filled in wherever the stone is picked.
+  // Blank on stones saved before this existed.
+  weight     Float?
   clarity    String   @default("")
   color      String   @default("")
   shape      String   @default("")

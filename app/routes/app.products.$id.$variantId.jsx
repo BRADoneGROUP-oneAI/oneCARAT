@@ -5,7 +5,7 @@ import { PricePreview } from "../components/price-preview";
 import { ProductLinks } from "../components/product-links";
 import { Fields, NumberInput, SaveForm, Select } from "../components/ui";
 import { stoneLabel } from "../lib/stoneAssign";
-import { METALS, enabledKarats } from "../lib/metals";
+import { METALS, enabledKarats, stoneSummary } from "../lib/metals";
 import {
   emptySetup,
   guessMetal,
@@ -62,9 +62,18 @@ export const loader = async ({ request, params }) => {
     currency: shop.currency,
     hasStones: plan.stones && stones.length > 0,
     stones: Object.fromEntries(
-      stones.map(({ code, title, type, slabs }) => [
-        code,
-        { code, title, type, slabs },
+      stones.map((stone) => [
+        stone.code,
+        {
+          code: stone.code,
+          title: stone.title,
+          type: stone.type,
+          slabs: stone.slabs,
+          weight: stone.weight,
+          placement: stone.placement,
+          stoneCount: stone.stoneCount,
+          details: stoneSummary(stone),
+        },
       ]),
     ),
   };
@@ -75,7 +84,7 @@ export const action = async ({ request, params }) => {
   const stones = await stonesByCode(shop.shop);
   const { setup, errors } = parseSetup(
     setupFromForm(await request.formData()),
-    { stoneCodes: new Set(Object.keys(stones)) },
+    { stones },
   );
   if (!setup.metal) errors.metal ??= "Choose a metal";
   if (setup.metal === "gold" && !setup.purity)
@@ -146,7 +155,10 @@ function VariantForm(props) {
   const karats = enabledKarats(settings);
 
   const read = (form) =>
-    setDraft(parseSetup(setupFromForm(new FormData(form))).setup);
+    setDraft(
+      parseSetup(setupFromForm(new FormData(form)), { stones: props.stones })
+        .setup,
+    );
   const changed = (form, event) => {
     if (event.target?.getAttribute?.("name") === "metal")
       setMetal(event.target.value);
@@ -474,42 +486,13 @@ function StoneRows({ saved, stones, error, onChange }) {
         above.
       </s-text>
       {rows.map((row) => (
-        <s-grid
+        <StoneRow
           key={row.id}
-          gridTemplateColumns="2fr 1fr 1fr auto"
-          gap="small-200"
-          alignItems="end"
-        >
-          <Select
-            label="Stone"
-            name={`stone.${row.id}.code`}
-            value={row.code ?? ""}
-            placeholder="Choose a stone"
-          >
-            {Object.values(stones).map((stone) => (
-              <s-option key={stone.code} value={stone.code}>
-                {stoneLabel(stone)}
-              </s-option>
-            ))}
-          </Select>
-          <NumberInput
-            label="Carats each"
-            name={`stone.${row.id}.weight`}
-            value={row.weight}
-            step={0.01}
-          />
-          <NumberInput
-            label="How many"
-            name={`stone.${row.id}.count`}
-            value={row.count ?? 1}
-            inputMode="numeric"
-          />
-          <s-button
-            icon="delete"
-            accessibilityLabel="Remove this stone"
-            onClick={remove(row.id)}
-          />
-        </s-grid>
+          row={row}
+          stones={stones}
+          onChange={onChange}
+          onRemove={remove(row.id)}
+        />
       ))}
       {error ? <s-text tone="critical">{error}</s-text> : null}
       <s-stack direction="inline">
@@ -518,6 +501,81 @@ function StoneRows({ saved, stones, error, onChange }) {
         </s-button>
       </s-stack>
     </>
+  );
+}
+
+// One stone row. Picking a stone fills in its carat weight and, for side
+// stones, how many, from the stone list. Both can still be changed.
+function StoneRow({ row, stones, onChange, onRemove }) {
+  const [values, setValues] = useState({
+    code: row.code ?? "",
+    weight: row.weight ?? "",
+    count: row.count ?? 1,
+  });
+  // Bumped when a pick fills the fields, so they show the new values
+  const [filled, setFilled] = useState(0);
+  const stone = stones[values.code];
+  const pick = (event) => {
+    const code = event.currentTarget.value;
+    const form = event.currentTarget.closest("form");
+    // What is in the fields now, kept when the stone has nothing to fill in
+    const typed = new FormData(form);
+    const picked = stones[code];
+    setValues({
+      code,
+      weight: picked?.weight ?? typed.get(`stone.${row.id}.weight`) ?? "",
+      count:
+        picked?.placement === "side" && picked.stoneCount
+          ? picked.stoneCount
+          : picked
+            ? 1
+            : (typed.get(`stone.${row.id}.count`) ?? 1),
+    });
+    setFilled((value) => value + 1);
+    setTimeout(() => onChange(form), 50);
+  };
+  return (
+    <s-stack gap="small-100">
+      <s-grid
+        gridTemplateColumns="minmax(200px, 2fr) minmax(100px, 1fr) minmax(80px, 1fr) auto"
+        gap="small-200"
+        alignItems="end"
+      >
+        <Select
+          label="Stone"
+          name={`stone.${row.id}.code`}
+          value={values.code}
+          placeholder="Choose a stone"
+          onInput={pick}
+        >
+          {Object.values(stones).map((item) => (
+            <s-option key={item.code} value={item.code}>
+              {stoneLabel(item)}
+            </s-option>
+          ))}
+        </Select>
+        <NumberInput
+          key={`weight-${filled}`}
+          label="Carats each"
+          name={`stone.${row.id}.weight`}
+          value={values.weight}
+          step={0.01}
+        />
+        <NumberInput
+          key={`count-${filled}`}
+          label="How many"
+          name={`stone.${row.id}.count`}
+          value={values.count}
+          inputMode="numeric"
+        />
+        <s-button
+          icon="delete"
+          accessibilityLabel="Remove this stone"
+          onClick={onRemove}
+        />
+      </s-grid>
+      {stone?.details ? <s-text color="subdued">{stone.details}</s-text> : null}
+    </s-stack>
   );
 }
 

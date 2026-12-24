@@ -105,7 +105,7 @@ test("a product's stones are summarised across its variants", () => {
 });
 
 const HEAD =
-  "Stone ID,Name,Stone type,Main or side,Number of stones,Shape,Colour,Clarity,Cut,From ct,To ct,Price per ct";
+  "Stone ID,Name,Stone type,Main or side,Number of stones,Shape,Colour,Clarity,Cut,From ct,To ct,Price per ct,Carat weight (each)";
 const sheet = (...lines) =>
   readStoneSheet(Buffer.from([HEAD, ...lines].join("\n")), {
     fileName: "x.csv",
@@ -114,9 +114,9 @@ const sheet = (...lines) =>
 
 test("a stone sheet groups rows by stone ID into ranges", async () => {
   const { stones, problems } = await sheet(
-    "DIA-1,,natural diamond,main,,Round,G,VS1,Excellent,0.01,0.2,100",
+    "DIA-1,,natural diamond,main,,Round,G,VS1,Excellent,0.01,0.2,100,0.1",
     "DIA-1,,Natural diamond,Main stone,,,,,,0.2,0.5,200",
-    "SIDE-1,,Lab-grown-diamond,Side,24,Round,,,,0.001,0.01,50",
+    "SIDE-1,,Lab-grown-diamond,Side,24,Round,,,,0.001,0.01,50,0.005",
   );
   assert.deepEqual(problems, []);
   assert.equal(stones.length, 2);
@@ -129,7 +129,7 @@ test("a stone sheet groups rows by stone ID into ranges", async () => {
 
 test("a stone whose rows disagree is reported against the later row", async () => {
   const { problems } = await sheet(
-    "DIA-1,,Natural diamond,Main,,Round,G,VS1,Excellent,0.01,0.2,100",
+    "DIA-1,,Natural diamond,Main,,Round,G,VS1,Excellent,0.01,0.2,100,0.1",
     "DIA-1,,Natural diamond,Main,,Oval,,,,0.2,0.5,200",
   );
   assert.equal(problems.length, 1);
@@ -138,11 +138,11 @@ test("a stone whose rows disagree is reported against the later row", async () =
 
 test("overlapping ranges and a missing stone type are problems", async () => {
   const overlap = await sheet(
-    "A-1,,Natural diamond,Main,,,,,,0,0.3,1",
+    "A-1,,Natural diamond,Main,,,,,,0,0.3,1,0.1",
     "A-1,,,,,,,,,0.2,0.5,1",
   );
   assert.match(overlap.problems[0].message, /overlap/);
-  const noKind = await sheet("B-1,,,Main,,,,,,0,0.3,1");
+  const noKind = await sheet("B-1,,,Main,,,,,,0,0.3,1,0.1");
   assert.match(noKind.problems[0].message, /Choose the stone type/);
 });
 
@@ -165,4 +165,39 @@ test("stones are named by title and ID in pickers", async () => {
   );
   assert.equal(stoneLabel({ code: "RD-G-VS1", title: "RD-G-VS1" }), "RD-G-VS1");
   assert.equal(stoneLabel({ code: "RD-G-VS1", title: "" }), "RD-G-VS1");
+});
+
+test("a stone's carat weight is required and must fit one of its ranges", async () => {
+  const { readStoneWeight } = await import("../app/lib/stones.js");
+  const slabs = [{ from: 0.1, to: 0.5, price: 1 }];
+  assert.deepEqual(readStoneWeight("0.3", { slabs }), { weight: 0.3 });
+  assert.equal(
+    readStoneWeight("", { slabs }).error,
+    "Enter the carat weight of one stone",
+  );
+  assert.match(readStoneWeight("0.9", { slabs }).error, /covers 0.9 ct/);
+  assert.equal(
+    readStoneWeight("0", { slabs }).error,
+    "Enter a carat weight above 0",
+  );
+  // An older stone without a weight can leave it blank in the sheet
+  assert.deepEqual(
+    readStoneWeight("", { saved: { weight: null }, slabs, keepSaved: true }),
+    { weight: null },
+  );
+});
+
+test("product sheet stones may leave out the weight and count", async () => {
+  const { readRow } = await import("../app/lib/spreadsheet.js");
+  const stones = {
+    "RD-1": { code: "RD-1", weight: 0.5, placement: "main" },
+  };
+  const row = readRow(
+    { variantId: "11", metal: "Silver", weight: "2", stones: "RD-1, RD-1//3" },
+    { stones },
+  );
+  assert.deepEqual(row.setup.stones, [
+    { code: "RD-1", weight: 0.5, count: 1 },
+    { code: "RD-1", weight: 0.5, count: 3 },
+  ]);
 });

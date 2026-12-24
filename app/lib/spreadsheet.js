@@ -222,9 +222,10 @@ export function readRow(row, options) {
         ? { metal: parts[0], purity: parts[1], weight: parts[2] }
         : { metal: parts[0], weight: parts[1] };
     }),
-    // "RD-VVS/0.25/2"
+    // "RD-VVS/0.25/2", or just "RD-VVS" to use the stone's own weight and
+    // count. Blank parts are kept in place, so "RD-VVS//2" sets the count.
     stones: split(row.stones, ",").map((text) => {
-      const [code, weight, count] = split(text, "/");
+      const [code, weight, count] = text.split("/").map((part) => part.trim());
       return { code, weight, count };
     }),
   };

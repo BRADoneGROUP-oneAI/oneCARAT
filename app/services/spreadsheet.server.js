@@ -252,7 +252,7 @@ export async function readTable(buffer, fileName) {
 }
 
 // Reads an Excel or CSV file into checked rows. Returns { rows } or { error }.
-export async function readSheet(buffer, { stoneCodes, fileName }) {
+export async function readSheet(buffer, { stoneCodes, stones, fileName }) {
   const { table, error: unreadable } = await readTable(buffer, fileName);
   if (unreadable) return { error: unreadable };
   const blankLine = (line) =>
@@ -281,7 +281,7 @@ export async function readSheet(buffer, { stoneCodes, fileName }) {
     const row = {
       number: line.number,
       title: [raw.productTitle, raw.variantTitle].filter(Boolean).join(" / "),
-      ...readRow(raw, { stoneCodes }),
+      ...readRow(raw, { stoneCodes, stones }),
     };
     if (row.variantId && seen.has(row.variantId))
       row.errors.variantId = "This variant appears more than once";
@@ -296,7 +296,7 @@ export async function readSheet(buffer, { stoneCodes, fileName }) {
 export async function checkImport({ shop, plan, buffer, fileName }) {
   const stones = await stonesByCode(shop.shop);
   const { rows, error } = await readSheet(buffer, {
-    stoneCodes: new Set(Object.keys(stones)),
+    stones,
     fileName,
   });
   if (error) return { error };
@@ -358,7 +358,7 @@ export async function runImport({ job, shop, plan, gql, progress }) {
 
   const stones = await stonesByCode(shop.shop);
   const { rows, error } = await readSheet(Buffer.from(job.file), {
-    stoneCodes: new Set(Object.keys(stones)),
+    stones,
     fileName: job.fileName,
   });
   if (error) return { status: "failed", message: error, file: null };

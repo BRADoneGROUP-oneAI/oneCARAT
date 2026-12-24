@@ -119,7 +119,8 @@ export function stoneSummary(stone) {
       ? `${stone.stoneCount} side stone${stone.stoneCount === 1 ? "" : "s"}`
       : "Side stones");
   const grade = [stone.color, stone.clarity].filter(Boolean).join(" ");
-  return [kind, side, stone.shape, grade, stone.cut]
+  const weight = stone.weight ? `${stone.weight} ct` : "";
+  return [kind, side, weight, stone.shape, grade, stone.cut]
     .filter(Boolean)
     .join(" · ");
 }

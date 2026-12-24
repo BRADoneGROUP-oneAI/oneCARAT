@@ -8,10 +8,10 @@ import { saveSetups, stonesByCode } from "./setups.server.js";
 // detail, then queues a price update. `pick` returns the rows for a variant
 // or undefined to leave it alone.
 async function assign({ shop, gql, productId, pick, rowSets, start = true }) {
-  const stoneCodes = new Set(Object.keys(await stonesByCode(shop)));
+  const stones = await stonesByCode(shop);
   const parsed = new Map();
   for (const [key, rows] of rowSets) {
-    const { setup, errors } = parseSetup({ stones: rows }, { stoneCodes });
+    const { setup, errors } = parseSetup({ stones: rows }, { stones });
     if (errors.stones) return { errors: { stones: errors.stones } };
     parsed.set(key, setup.stones);
   }

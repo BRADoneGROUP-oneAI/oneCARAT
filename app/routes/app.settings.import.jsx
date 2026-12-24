@@ -272,6 +272,8 @@ function Import({ job, last }) {
           Metal and weight are needed on every row you fill in, and purity for
           gold. Rows without a weight or charges are skipped. Write stones as
           ID/carats/count, for example RD-VVS/0.25/2, with commas between them.
+          Just the ID, such as RD-VVS, uses the carat weight and count saved
+          with the stone.
         </s-text>
         {current?.problem ? (
           <s-banner tone="critical" heading="This file can't be used yet">

@@ -384,12 +384,23 @@ function VariantList({ loader, url, stones }) {
 export function StoneRowsEditor({ label, rows, onChange, stones, error }) {
   const update = (id, change) =>
     onChange(rows.map((row) => (row.id === id ? { ...row, ...change } : row)));
+  // Picking a stone fills in its carat weight and how many from the stone
+  // list. Both can still be changed.
   const pick = (id, code) => {
+    const row = rows.find((item) => item.id === id);
+    if (row?.code === code) return;
     const stone = stones.find((item) => item.code === code);
     update(id, {
       code,
-      ...(stone?.placement === "side" && stone.stoneCount
-        ? { count: String(stone.stoneCount) }
+      ...(stone?.weight ? { weight: String(stone.weight) } : {}),
+      ...(stone
+        ? {
+            count: String(
+              stone.placement === "side" && stone.stoneCount
+                ? stone.stoneCount
+                : 1,
+            ),
+          }
         : {}),
     });
   };
@@ -429,6 +440,8 @@ export function StoneRowsEditor({ label, rows, onChange, stones, error }) {
                 ))}
               </Select>
               <NumberInput
+                // A picked stone sets the weight, so show its new value
+                key={`weight-${row.code}`}
                 label="Carats each"
                 labelAccessibilityVisibility={hidden}
                 value={row.weight}

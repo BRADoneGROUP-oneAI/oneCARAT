@@ -25,6 +25,7 @@ async function buildStoneTable({ shop, gql, plan, query }) {
     title: stone.title,
     placement: stone.placement,
     stoneCount: stone.stoneCount,
+    weight: stone.weight,
     details: stoneSummary(stone),
   }));
   if (!stones.length)
