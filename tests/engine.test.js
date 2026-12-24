@@ -1353,3 +1353,26 @@ test("a stone row without a weight uses the stone's own weight and count", async
     { code: "SIDE-1", weight: 0.01, count: 24 },
   ]);
 });
+
+test("the overview counts products with a stone on any variant", async () => {
+  const add = (variantId, productId, stones) =>
+    db.variantSetup.create({
+      data: { shop: SHOP, variantId, productId, setup: { stones } },
+    });
+  const stone = [{ code: "RD-1", weight: 0.1, count: 1 }];
+  await add("v1", "p1", stone);
+  await add("v2", "p1", []);
+  await add("v3", "p2", []);
+  await add("v4", "p3", stone);
+  await add("v5", "p3", stone);
+  await db.variantSetup.create({
+    data: {
+      shop: "other.myshopify.com",
+      variantId: "v9",
+      productId: "p9",
+      setup: { stones: stone },
+    },
+  });
+  assert.equal(await stoneAssign.countProductsWithStones(SHOP), 2);
+  await db.variantSetup.deleteMany({ where: { shop: "other.myshopify.com" } });
+});

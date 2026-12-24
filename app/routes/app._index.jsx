@@ -14,6 +14,7 @@ import {
 } from "../services/catalog.server";
 import { appContext } from "../services/context.server";
 import { countReady, stonesByCode } from "../services/setups.server";
+import { countProductsWithStones } from "../services/stoneAssign.server";
 
 // One page of products with the stones their variants carry. Its own search
 // and page params, so the Products page's are never touched.
@@ -88,16 +89,18 @@ async function stoneTable(args) {
 export const loader = async ({ request }) => {
   const { shop, gql, plan } = await appContext(request);
   const query = new URL(request.url).searchParams;
-  const [products, statuses, variants, ready, stones] = await Promise.all([
-    countProducts(gql),
-    db.productStatus.findMany({
-      where: { shop: shop.shop },
-      select: { variants: true, configured: true },
-    }),
-    countVariants(gql),
-    countReady(shop.shop),
-    stoneTable({ shop: shop.shop, gql, plan, query }),
-  ]);
+  const [products, statuses, variants, ready, stones, withStones] =
+    await Promise.all([
+      countProducts(gql),
+      db.productStatus.findMany({
+        where: { shop: shop.shop },
+        select: { variants: true, configured: true },
+      }),
+      countVariants(gql),
+      countReady(shop.shop),
+      stoneTable({ shop: shop.shop, gql, plan, query }),
+      countProductsWithStones(shop.shop),
+    ]);
   const done = statuses.filter((each) => each.configured >= each.variants);
   const partly = statuses.length - done.length;
   const missing = Math.max(0, products - statuses.length);
@@ -109,6 +112,9 @@ export const loader = async ({ request }) => {
     variants,
     ready,
     stoneTable: stones,
+    // Setups can outlive a product, so never count more than the store has
+    withStones: Math.min(withStones, products),
+    withoutStones: Math.max(0, products - withStones),
     help: supportLinks(
       {
         whatsapp: process.env.SUPPORT_WHATSAPP,
@@ -236,6 +242,19 @@ export default function Overview() {
           </s-stack>
         </s-section>
       ) : null}
+
+      <s-section slot="aside" heading="Stones on products">
+        <s-stack gap="small-200">
+          <s-stack direction="inline" justifyContent="space-between">
+            <s-text>Products with stones</s-text>
+            <s-text type="strong">{data.withStones}</s-text>
+          </s-stack>
+          <s-stack direction="inline" justifyContent="space-between">
+            <s-text>Products without stones</s-text>
+            <s-text type="strong">{data.withoutStones}</s-text>
+          </s-stack>
+        </s-stack>
+      </s-section>
 
       <s-section slot="aside" heading="Prices and rates">
         <s-stack gap="small-200">

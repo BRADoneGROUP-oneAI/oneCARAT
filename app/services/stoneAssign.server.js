@@ -1,3 +1,4 @@
+import db from "../db.server.js";
 import { emptySetup, parseSetup } from "../lib/setup.js";
 import { sameStones } from "../lib/stoneAssign.js";
 import { getProduct } from "./catalog.server.js";
@@ -76,4 +77,15 @@ export function saveVariantStones({ shop, gql, productId, changes, start }) {
     rowSets: [...byVariant],
     pick: (variant) => (byVariant.has(variant.id) ? variant.id : undefined),
   });
+}
+
+// How many products have a stone on at least one variant.
+export async function countProductsWithStones(shop) {
+  const [row] = await db.$queryRaw`
+    SELECT COUNT(DISTINCT "productId")::int AS count
+    FROM "VariantSetup"
+    WHERE shop = ${shop}
+      AND jsonb_typeof(setup->'stones') = 'array'
+      AND jsonb_array_length(setup->'stones') > 0`;
+  return row?.count ?? 0;
 }
