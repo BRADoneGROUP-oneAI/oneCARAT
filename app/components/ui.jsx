@@ -44,6 +44,42 @@ export function usePolling(active) {
 }
 
 // Shows the action's { toast } once, each time an action finishes.
+// Downloads a file with fetch so App Bridge adds the session token.
+export function DownloadButton({ href, fileName, children, ...rest }) {
+  const shopify = useAppBridge();
+  const [loading, setLoading] = useState(false);
+  const download = async () => {
+    setLoading(true);
+    try {
+      const response = await fetch(href);
+      if (!response.ok) throw new Error(`Download failed: ${response.status}`);
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = fileName;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (error) {
+      console.error(error);
+      shopify.toast.show("The download didn't work. Try again.", {
+        isError: true,
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+  return (
+    <s-button
+      icon="download"
+      loading={on(loading)}
+      onClick={download}
+      {...rest}
+    >
+      {children}
+    </s-button>
+  );
+}
+
 export function useToast(fetcher) {
   const shopify = useAppBridge();
   const { state, data } = fetcher;

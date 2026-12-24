@@ -3,7 +3,13 @@ import { useFetcher, useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import db from "../db.server";
 import { RatesForm } from "../components/rates-form";
-import { RunningJob, on, usePolling, useToast } from "../components/ui";
+import {
+  DownloadButton,
+  RunningJob,
+  on,
+  usePolling,
+  useToast,
+} from "../components/ui";
 import { activeRateKeys, stoneSummary } from "../lib/metals";
 import { plural, toNumber, formatCount } from "../lib/numbers";
 import { nextPlan, settingsForPlan } from "../lib/plans";
@@ -82,6 +88,7 @@ export const loader = async ({ request }) => {
       next: nextPlan(plan)?.label ?? null,
     },
     hasStones: plan.stones,
+    hasSheets: plan.spreadsheet,
     stones: stones.map((stone) => ({
       id: stone.id,
       code: stone.code,
@@ -231,7 +238,9 @@ export default function Dashboard() {
         updater={updater}
         actions={actions}
       />
-      {data.hasStones ? <StonePrices stones={data.stones} /> : null}
+      {data.hasStones ? (
+        <StonePrices stones={data.stones} sheets={data.hasSheets} />
+      ) : null}
 
       <PlanSummary plan={data.plan} ready={data.ready} />
       <s-section slot="aside" heading="Automatic updates">
@@ -378,7 +387,7 @@ function LastUpdate({ last, undo, actions }) {
   );
 }
 
-function StonePrices({ stones }) {
+function StonePrices({ stones, sheets }) {
   return (
     <s-section heading="Stone prices">
       <s-stack gap="base">
@@ -409,8 +418,19 @@ function StonePrices({ stones }) {
             product.
           </s-text>
         )}
-        <s-stack direction="inline">
+        <s-stack direction="inline" gap="small-200">
           <s-button href="/app/stones/new">Add a stone</s-button>
+          {sheets ? (
+            <s-button href="/app/stones/import">Import stones</s-button>
+          ) : null}
+          {sheets && stones.length ? (
+            <DownloadButton
+              href="/app/stones/sheet?format=xlsx"
+              fileName="stones.xlsx"
+            >
+              Export stones
+            </DownloadButton>
+          ) : null}
         </s-stack>
       </s-stack>
     </s-section>

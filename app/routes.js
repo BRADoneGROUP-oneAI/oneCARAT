@@ -72,6 +72,12 @@ export default [
         id: "routes/app.stones.assign.$productId",
       },
     ),
+    route("stones/import", "routes/app.stones.import.jsx", {
+      id: "routes/app.stones.import",
+    }),
+    route("stones/sheet", "routes/app.stones.sheet.jsx", {
+      id: "routes/app.stones.sheet",
+    }),
     route("stones/:id", "routes/app.stones.$id.jsx", {
       id: "routes/app.stones.$id",
     }),
