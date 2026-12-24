@@ -55,7 +55,7 @@ export function checkSlabs(rows) {
   return { slabs };
 }
 
-// Stone type, main or side, shape and grades. Each must be one of the
+// Stone type, center or side, shape and grades. Each must be one of the
 // choices offered, or the value already saved, so stones entered as free text
 // before the dropdowns existed keep their details. With keepSavedKind, a
 // saved stone that never had a type may leave it blank and keeps its type.
@@ -102,15 +102,14 @@ export function readStoneDetails(read, saved, { keepSavedKind = false } = {}) {
   return { details, errors };
 }
 
-// The carat weight of one stone: { weight } or { error }. It must fall in
-// one of the stone's weight ranges, or the stone could not be priced. With
-// keepSaved, a blank weight keeps the saved stone's, which older stones may
-// not have.
+// The carat weight of one stone: { weight } or { error }. It is optional;
+// when given it must fall in one of the stone's weight ranges, or the stone
+// could not be priced. A blank weight is null, or with keepSaved the saved
+// stone's weight.
 export function readStoneWeight(text, { saved, slabs, keepSaved = false }) {
   const weight = toNumber(text);
   if (weight === null) {
-    if (keepSaved && saved) return { weight: saved.weight ?? null };
-    return { error: "Enter the carat weight of one stone" };
+    return { weight: keepSaved && saved ? (saved.weight ?? null) : null };
   }
   if (!(weight > 0 && weight <= 1000))
     return { error: "Enter a carat weight above 0" };

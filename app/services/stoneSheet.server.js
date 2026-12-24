@@ -27,7 +27,13 @@ export const STONE_COLUMNS = [
   { key: "code", header: "Stone ID", width: 18 },
   { key: "title", header: "Name", width: 24 },
   { key: "kind", header: "Stone type", width: 20 },
-  { key: "placement", header: "Main or side", width: 14 },
+  // Older sheets say "Main or side"
+  {
+    key: "placement",
+    header: "Center or side",
+    width: 14,
+    names: ["Main or side"],
+  },
   { key: "stoneCount", header: "Number of stones", width: 16 },
   { key: "weight", header: "Carat weight (each)", width: 18 },
   { key: "shape", header: "Shape", width: 14 },
@@ -64,7 +70,7 @@ export function stoneRows(stones) {
       code: stone.code,
       title: stone.title,
       kind: STONE_KINDS.find((kind) => kind.id === stone.kind)?.label ?? "",
-      placement: stone.placement === "side" ? "Side" : "Main",
+      placement: stone.placement === "side" ? "Side" : "Center",
       stoneCount: stone.stoneCount ?? "",
       weight: stone.weight ?? "",
       shape: stone.shape,
@@ -90,8 +96,12 @@ function kindId(value) {
   return found?.id ?? value;
 }
 
+// Center stones were called main stones before, and older sheets say so.
+const OLD_CENTER = ["main", "main stone", "centre", "centre stone"];
+
 function placementId(value) {
   if (!value) return "main";
+  if (OLD_CENTER.some((word) => same(word, value))) return "main";
   const found = STONE_PLACEMENTS.find(
     (item) =>
       same(item.id, value) ||
@@ -111,7 +121,11 @@ export async function readStoneSheet(buffer, { fileName, saved = {} }) {
   const [heading, ...body] = lines;
   const columns = {};
   heading.values.forEach((value, index) => {
-    const column = STONE_COLUMNS.find((item) => same(item.header, text(value)));
+    const column = STONE_COLUMNS.find((item) =>
+      [item.header, ...(item.names ?? [])].some((name) =>
+        same(name, text(value)),
+      ),
+    );
     if (column && !(column.key in columns)) columns[column.key] = index;
   });
   const missing = REQUIRED.filter((key) => !(key in columns));
@@ -151,7 +165,7 @@ export async function readStoneSheet(buffer, { fileName, saved = {} }) {
       if (key === "placement" && value) {
         const id = placementId(value);
         if (!id) {
-          complain("Main or side must be Main or Side");
+          complain("Center or side must be Center or Side");
           continue;
         }
         value = id;
@@ -298,7 +312,7 @@ export async function stoneWorkbook(stones, { template = false } = {}) {
     const values = workbook.addWorksheet("Allowed values");
     const lists = [
       ["Stone type", STONE_KINDS.map((kind) => kind.label)],
-      ["Main or side", ["Main", "Side"]],
+      ["Center or side", ["Center", "Side"]],
       ["Shape", [...new Set([...STONE_SHAPES.main, ...STONE_SHAPES.side])]],
       ["Colour", [...STONE_COLORS, ...FANCY_COLORS]],
       ["Clarity", STONE_CLARITIES],

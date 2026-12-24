@@ -42,7 +42,7 @@ export const STONE_KINDS = [
 ];
 
 export const STONE_PLACEMENTS = [
-  { id: "main", label: "Main stone" },
+  { id: "main", label: "Center stone" },
   { id: "side", label: "Side stones" },
 ];
 

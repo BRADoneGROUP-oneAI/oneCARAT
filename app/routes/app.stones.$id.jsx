@@ -234,9 +234,8 @@ function StoneDetails({ stone, errors }) {
             name="weight"
             value={stone?.weight}
             step={0.01}
-            required
             error={errors.weight}
-            details="Filled in for you wherever you pick this stone"
+            details="Optional. Filled in for you wherever you pick this stone"
           />
           {placement === "side" ? (
             <NumberInput

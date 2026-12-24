@@ -167,14 +167,11 @@ test("stones are named by title and ID in pickers", async () => {
   assert.equal(stoneLabel({ code: "RD-G-VS1", title: "" }), "RD-G-VS1");
 });
 
-test("a stone's carat weight is required and must fit one of its ranges", async () => {
+test("a stone's carat weight is optional and must fit one of its ranges", async () => {
   const { readStoneWeight } = await import("../app/lib/stones.js");
   const slabs = [{ from: 0.1, to: 0.5, price: 1 }];
   assert.deepEqual(readStoneWeight("0.3", { slabs }), { weight: 0.3 });
-  assert.equal(
-    readStoneWeight("", { slabs }).error,
-    "Enter the carat weight of one stone",
-  );
+  assert.deepEqual(readStoneWeight("", { slabs }), { weight: null });
   assert.match(readStoneWeight("0.9", { slabs }).error, /covers 0.9 ct/);
   assert.equal(
     readStoneWeight("0", { slabs }).error,
@@ -200,4 +197,28 @@ test("product sheet stones may leave out the weight and count", async () => {
     { code: "RD-1", weight: 0.5, count: 1 },
     { code: "RD-1", weight: 0.5, count: 3 },
   ]);
+});
+
+test("center stones are read from new and older sheets", async () => {
+  const { STONE_PLACEMENTS } = await import("../app/lib/metals.js");
+  assert.equal(STONE_PLACEMENTS[0].label, "Center stone");
+  const read = (head, value) =>
+    readStoneSheet(
+      Buffer.from(
+        `Stone ID,Stone type,${head},From ct,To ct,Price per ct\nC-1,Natural diamond,${value},0,1,5`,
+      ),
+      { fileName: "x.csv", saved: {} },
+    );
+  for (const [head, value] of [
+    ["Center or side", "Center"],
+    ["Center or side", "center stone"],
+    ["Main or side", "Main"],
+    ["Main or side", "Main stone"],
+  ]) {
+    const { stones, problems } = await read(head, value);
+    assert.deepEqual(problems, [], `${head} ${value}`);
+    assert.equal(stones[0].placement, "main");
+  }
+  const side = await read("Center or side", "Side");
+  assert.equal(side.stones[0].placement, "side");
 });

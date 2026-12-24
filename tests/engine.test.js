@@ -1326,10 +1326,9 @@ test("a stone's weight is saved from the sheet and must fit a range", async () =
     fileName: "x.csv",
     saved: {},
   });
-  assert.match(
-    missing.problems[0].message,
-    /Enter the carat weight of one stone/,
-  );
+  // The weight is optional
+  assert.deepEqual(missing.problems, []);
+  assert.equal(missing.stones[0].weight, null);
 });
 
 test("a stone row without a weight uses the stone's own weight and count", async () => {
