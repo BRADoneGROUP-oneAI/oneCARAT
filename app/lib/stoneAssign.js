@@ -33,3 +33,11 @@ export function productStoneSummary(variantCount, setups) {
   }
   return { text: "Mixed", stones: [] };
 }
+
+// How a stone is named in pickers: its name and its ID, so it can be found
+// by either. "Round G VS1 (RD-G-VS1)", or just the ID when it has no name.
+export function stoneLabel(stone) {
+  return stone.title && stone.title !== stone.code
+    ? `${stone.title} (${stone.code})`
+    : stone.code;
+}

@@ -2,6 +2,7 @@ import { useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { StoneTable } from "../components/stone-assign";
 import db from "../db.server";
+import { stoneSummary } from "../lib/metals";
 import { formatCount, plural } from "../lib/numbers";
 import { productStoneSummary } from "../lib/stoneAssign";
 import { supportLinks } from "../lib/support";
@@ -19,14 +20,13 @@ import { countReady, stonesByCode } from "../services/setups.server";
 async function buildStoneTable({ shop, gql, plan, query }) {
   if (!plan.stones) return null;
   const search = (query.get("stoneSearch") ?? "").slice(0, 100);
-  const stones = Object.values(await stonesByCode(shop)).map(
-    ({ code, title, placement, stoneCount }) => ({
-      code,
-      title,
-      placement,
-      stoneCount,
-    }),
-  );
+  const stones = Object.values(await stonesByCode(shop)).map((stone) => ({
+    code: stone.code,
+    title: stone.title,
+    placement: stone.placement,
+    stoneCount: stone.stoneCount,
+    details: stoneSummary(stone),
+  }));
   if (!stones.length)
     return { stones, products: [], next: null, previous: null, search };
 

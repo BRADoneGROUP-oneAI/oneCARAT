@@ -156,3 +156,13 @@ test("a blank type on a saved lab-grown stone still allows fancy colours", () =>
   assert.deepEqual(errors, {});
   assert.equal(details.color, "Fancy Yellow");
 });
+
+test("stones are named by title and ID in pickers", async () => {
+  const { stoneLabel } = await import("../app/lib/stoneAssign.js");
+  assert.equal(
+    stoneLabel({ code: "RD-G-VS1", title: "Round G VS1" }),
+    "Round G VS1 (RD-G-VS1)",
+  );
+  assert.equal(stoneLabel({ code: "RD-G-VS1", title: "RD-G-VS1" }), "RD-G-VS1");
+  assert.equal(stoneLabel({ code: "RD-G-VS1", title: "" }), "RD-G-VS1");
+});

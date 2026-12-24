@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Form, useFetcher, useNavigation, useSubmit } from "react-router";
 import { plural } from "../lib/numbers";
-import { sameStones } from "../lib/stoneAssign";
+import { sameStones, stoneLabel } from "../lib/stoneAssign";
 import { NumberInput, Select, on, useFormChange, useToast } from "./ui";
 
 // Stone rows being edited keep what was typed, as text.
@@ -89,62 +89,69 @@ function StoneList({ table }) {
     );
 
   return (
-    <s-section padding="none" accessibilityLabel="Stones on your products">
-      <s-box padding="base">
-        <s-stack gap="base">
-          <s-heading>Stones on your products</s-heading>
-          <Form ref={formRef} method="get">
-            <s-search-field
-              label="Search products"
-              labelAccessibilityVisibility="exclusive"
-              placeholder="Search products"
-              name="stoneSearch"
-              value={startingSearch}
+    <s-section heading="Stones on your products">
+      <s-stack gap="base">
+        <s-paragraph>
+          Choose stones for a product to put them on all its variants, or open
+          its variants to set them one by one. Prices update after you save.
+        </s-paragraph>
+        <Form ref={formRef} method="get">
+          <s-search-field
+            label="Search products"
+            labelAccessibilityVisibility="exclusive"
+            placeholder="Search products"
+            name="stoneSearch"
+            value={startingSearch}
+          />
+        </Form>
+        {products.length ? (
+          products.map((product) => (
+            <ProductCard key={product.id} product={product} stones={stones} />
+          ))
+        ) : (
+          <s-box padding="large">
+            <s-stack alignItems="center">
+              <s-text color="subdued">No products match.</s-text>
+            </s-stack>
+          </s-box>
+        )}
+        {next || previous ? (
+          <s-stack direction="inline" gap="small-200" justifyContent="end">
+            <s-button
+              icon="chevron-left"
+              accessibilityLabel="Previous products"
+              disabled={on(!previous || loading)}
+              onClick={() => go(previous)}
             />
-          </Form>
-        </s-stack>
-      </s-box>
-      {products.length ? (
-        <s-table
-          paginate
-          loading={on(loading)}
-          hasNextPage={on(next)}
-          hasPreviousPage={on(previous)}
-          onNextPage={() => go(next)}
-          onPreviousPage={() => go(previous)}
-        >
-          <s-table-header-row>
-            <s-table-header listSlot="primary">Product</s-table-header>
-            <s-table-header>Stones</s-table-header>
-            <s-table-header>
-              <s-text accessibilityVisibility="exclusive">Actions</s-text>
-            </s-table-header>
-          </s-table-header-row>
-          <s-table-body>
-            {products.map((product) => (
-              <ProductStoneRow
-                key={product.id}
-                product={product}
-                stones={stones}
-              />
-            ))}
-          </s-table-body>
-        </s-table>
-      ) : (
-        <s-box padding="large">
-          <s-stack alignItems="center" gap="base">
-            <s-text color="subdued">No products match.</s-text>
+            <s-button
+              icon="chevron-right"
+              accessibilityLabel="Next products"
+              disabled={on(!next || loading)}
+              onClick={() => go(next)}
+            />
           </s-stack>
-        </s-box>
-      )}
+        ) : null}
+      </s-stack>
     </s-section>
   );
 }
 
-function ProductStoneRow({ product, stones }) {
+function SummaryBadge({ summary }) {
+  if (summary.text === "No stones") return <s-badge>No stones</s-badge>;
+  if (summary.text === "Mixed")
+    return <s-badge tone="warning">Different on each variant</s-badge>;
+  return <s-badge tone="success">{summary.text}</s-badge>;
+}
+
+const blankRow = (id = 0) => ({ id, code: "", weight: "", count: "1" });
+
+function ProductCard({ product, stones }) {
   const { summary } = product;
   const url = `/app/stones/assign/${product.id}`;
-  const [rows, setRows] = useState(() => toDraft(summary.stones));
+  // A product with no stones starts with an empty row, ready to fill in
+  const [rows, setRows] = useState(() =>
+    summary.stones.length ? toDraft(summary.stones) : [blankRow()],
+  );
   const [confirming, setConfirming] = useState(false);
   const [open, setOpen] = useState(false);
   // Variant rows start again from the saved stones after each apply
@@ -186,83 +193,103 @@ function ProductStoneRow({ product, stones }) {
     loadVariants();
     setConfirming(true);
   };
+  const several = product.variants > 1;
 
   return (
-    <>
-      <s-table-row>
-        <s-table-cell>
+    <s-box padding="base" borderWidth="base" borderRadius="large">
+      <s-stack gap="base">
+        <s-stack
+          direction="inline"
+          gap="small-200"
+          alignItems="center"
+          justifyContent="space-between"
+        >
           <s-stack direction="inline" gap="small-200" alignItems="center">
-            <s-thumbnail
-              src={product.image ?? undefined}
-              alt=""
-              size="small-200"
-            />
+            <s-thumbnail src={product.image ?? undefined} alt="" size="small" />
             <s-stack gap="small-100">
               <s-link href={`/app/products/${product.id}`}>
                 {product.title}
               </s-link>
-              <s-text color="subdued">{summary.text}</s-text>
+              <s-stack direction="inline" gap="small-200" alignItems="center">
+                <SummaryBadge summary={summary} />
+                <s-text color="subdued">
+                  {plural(product.variants, "variant")}
+                </s-text>
+              </s-stack>
             </s-stack>
           </s-stack>
-        </s-table-cell>
-        <s-table-cell>
-          <StoneRowsEditor
-            namePrefix={`product-${product.id}`}
-            rows={rows}
-            onChange={(next) => {
-              setRows(next);
-              setConfirming(false);
-            }}
-            stones={stones}
-            error={data?.errors?.stones ?? data?.problem}
-          />
-        </s-table-cell>
-        <s-table-cell>
-          <s-stack gap="small-200">
-            {confirming ? (
-              <>
-                <s-text tone="caution">
-                  This changes the stones on {plural(changing, "variant")}.
-                </s-text>
-                <s-stack direction="inline" gap="small-200">
-                  <s-button
-                    variant="primary"
-                    loading={on(state !== "idle")}
-                    onClick={send}
-                  >
-                    Apply
-                  </s-button>
-                  <s-button onClick={() => setConfirming(false)}>
-                    Cancel
-                  </s-button>
-                </s-stack>
-              </>
-            ) : (
-              <s-button
-                loading={on(state !== "idle")}
-                onClick={needsConfirm ? confirm : send}
-              >
-                Apply to all variants
-              </s-button>
-            )}
+          {several ? (
             <s-button
               variant="tertiary"
               icon={open ? "chevron-up" : "chevron-down"}
               onClick={toggle}
             >
-              {open ? "Hide variants" : "Show variants"}
+              {open ? "Hide variants" : "Set per variant"}
             </s-button>
-          </s-stack>
-        </s-table-cell>
-      </s-table-row>
-      {open ? (
-        <VariantRows key={round} loader={variants} url={url} stones={stones} />
-      ) : null}
-    </>
+          ) : null}
+        </s-stack>
+
+        <StoneRowsEditor
+          label={product.title}
+          rows={rows}
+          onChange={(next) => {
+            setRows(next);
+            setConfirming(false);
+          }}
+          stones={stones}
+          error={data?.errors?.stones ?? data?.problem}
+        />
+
+        <s-stack
+          direction="inline"
+          gap="small-200"
+          alignItems="center"
+          justifyContent="end"
+        >
+          {confirming ? (
+            <>
+              <s-text tone="caution">
+                This changes the stones on {plural(changing, "variant")}.
+              </s-text>
+              <s-button onClick={() => setConfirming(false)}>Cancel</s-button>
+              <s-button
+                variant="primary"
+                loading={on(state !== "idle")}
+                onClick={send}
+              >
+                Apply
+              </s-button>
+            </>
+          ) : (
+            <s-button
+              variant="primary"
+              loading={on(state !== "idle")}
+              onClick={needsConfirm ? confirm : send}
+            >
+              {several
+                ? `Apply to all ${product.variants} variants`
+                : "Save stones"}
+            </s-button>
+          )}
+        </s-stack>
+
+        {open ? (
+          <>
+            <s-divider />
+            <VariantList
+              key={round}
+              loader={variants}
+              url={url}
+              stones={stones}
+            />
+          </>
+        ) : null}
+      </s-stack>
+    </s-box>
   );
 }
 
-function VariantRows({ loader, url, stones }) {
+function VariantList({ loader, url, stones }) {
   const save = useFetcher();
   useToast(save);
   // Only variants someone has edited: variant id to its rows
@@ -275,15 +302,7 @@ function VariantRows({ loader, url, stones }) {
   const loaded = loader.data;
   if (!loaded?.variants)
     return (
-      <s-table-row>
-        <s-table-cell>
-          <s-text color="subdued">
-            {loaded?.problem ?? "Loading variants…"}
-          </s-text>
-        </s-table-cell>
-        <s-table-cell />
-        <s-table-cell />
-      </s-table-row>
+      <s-text color="subdued">{loaded?.problem ?? "Loading variants…"}</s-text>
     );
 
   const changed = loaded.variants.filter(
@@ -300,18 +319,21 @@ function VariantRows({ loader, url, stones }) {
   };
 
   return (
-    <>
+    <s-stack gap="base">
+      <s-heading>Stones per variant</s-heading>
       {loaded.variants.map((variant) => (
-        <s-table-row key={variant.id}>
-          <s-table-cell>
-            <s-box paddingInlineStart="large-200">
-              <s-text>{variant.title}</s-text>
-            </s-box>
-          </s-table-cell>
-          <s-table-cell>
+        <s-box
+          key={variant.id}
+          padding="small"
+          borderWidth="base"
+          borderRadius="base"
+          background={drafts[variant.id] ? "subdued" : undefined}
+        >
+          <s-stack gap="small-200">
+            <s-text type="strong">{variant.title}</s-text>
             {variant.editable ? (
               <StoneRowsEditor
-                namePrefix={`variant-${variant.id}`}
+                label={variant.title}
                 rows={drafts[variant.id] ?? toDraft(variant.stones)}
                 onChange={(next) =>
                   setDrafts((all) => ({ ...all, [variant.id]: next }))
@@ -324,37 +346,42 @@ function VariantRows({ loader, url, stones }) {
                 <s-text color="subdued">Priced from the starting size</s-text>
               </s-stack>
             )}
-          </s-table-cell>
-          <s-table-cell />
-        </s-table-row>
+          </s-stack>
+        </s-box>
       ))}
-      <s-table-row>
-        <s-table-cell />
-        <s-table-cell>
-          {data?.errors?.stones || data?.problem ? (
-            <s-text tone="critical">
-              {data.errors?.stones ?? data.problem}
-            </s-text>
-          ) : null}
-        </s-table-cell>
-        <s-table-cell>
-          <s-button
-            variant="primary"
-            disabled={on(!changed.length)}
-            loading={on(state !== "idle")}
-            onClick={submit}
-          >
-            Save
-          </s-button>
-        </s-table-cell>
-      </s-table-row>
-    </>
+      {data?.errors?.stones || data?.problem ? (
+        <s-banner tone="critical">
+          {data.errors?.stones ?? data.problem}
+        </s-banner>
+      ) : null}
+      <s-stack
+        direction="inline"
+        gap="small-200"
+        alignItems="center"
+        justifyContent="end"
+      >
+        {changed.length ? (
+          <s-text color="subdued">
+            {plural(changed.length, "variant")} changed
+          </s-text>
+        ) : null}
+        <s-button
+          variant="primary"
+          disabled={on(!changed.length)}
+          loading={on(state !== "idle")}
+          onClick={submit}
+        >
+          Save variants
+        </s-button>
+      </s-stack>
+    </s-stack>
   );
 }
 
 // Stone, carats each and count rows. `rows` are [{ id, code, weight, count }]
-// as text; every edit hands the whole new list to `onChange`.
-export function StoneRowsEditor({ namePrefix, rows, onChange, stones, error }) {
+// as text; every edit hands the whole new list to `onChange`. `label` names
+// whose stones these are, for screen readers.
+export function StoneRowsEditor({ label, rows, onChange, stones, error }) {
   const update = (id, change) =>
     onChange(rows.map((row) => (row.id === id ? { ...row, ...change } : row)));
   const pick = (id, code) => {
@@ -369,63 +396,71 @@ export function StoneRowsEditor({ namePrefix, rows, onChange, stones, error }) {
   const add = () =>
     onChange([
       ...rows,
-      {
-        id: Math.max(-1, ...rows.map((row) => row.id)) + 1,
-        code: "",
-        weight: "",
-        count: "1",
-      },
+      blankRow(Math.max(-1, ...rows.map((row) => row.id)) + 1),
     ]);
   const typed = (id, field) => (event) =>
     update(id, { [field]: event.currentTarget.value });
 
   return (
     <s-stack gap="small-200">
-      {rows.map((row) => (
-        <s-grid
-          key={row.id}
-          gridTemplateColumns="2fr 1fr 1fr auto"
-          gap="small-200"
-          alignItems="end"
-        >
-          <Select
-            label="Stone"
-            name={`${namePrefix}.${row.id}.code`}
-            value={row.code}
-            placeholder="Choose"
-            onInput={(event) => pick(row.id, event.currentTarget.value)}
-          >
-            {stones.map((stone) => (
-              <s-option key={stone.code} value={stone.code}>
-                {stone.title ? `${stone.code} · ${stone.title}` : stone.code}
-              </s-option>
-            ))}
-          </Select>
-          <NumberInput
-            label="Carats each"
-            name={`${namePrefix}.${row.id}.weight`}
-            value={row.weight}
-            step={0.01}
-            onInput={typed(row.id, "weight")}
-            onChange={typed(row.id, "weight")}
-          />
-          <NumberInput
-            // A picked side stone sets the count, so show its new value
-            key={`count-${row.code}`}
-            label="Count"
-            name={`${namePrefix}.${row.id}.count`}
-            value={row.count}
-            inputMode="numeric"
-            onInput={typed(row.id, "count")}
-            onChange={typed(row.id, "count")}
-          />
-          <s-button
-            icon="delete"
-            accessibilityLabel="Remove this stone"
-            onClick={() => onChange(rows.filter((item) => item.id !== row.id))}
-          />
-        </s-grid>
-      ))}
+      {rows.map((row, index) => {
+        const stone = stones.find((item) => item.code === row.code);
+        // Labels show once, above the first row
+        const hidden = index ? "exclusive" : undefined;
+        return (
+          <s-stack key={row.id} gap="small-100">
+            <s-grid
+              gridTemplateColumns="minmax(200px, 3fr) minmax(100px, 1fr) minmax(80px, 1fr) auto"
+              gap="small-200"
+              alignItems="end"
+            >
+              <Select
+                label="Stone"
+                labelAccessibilityVisibility={hidden}
+                value={row.code}
+                placeholder="Choose a stone"
+                onInput={(event) => pick(row.id, event.currentTarget.value)}
+                onChange={(event) => pick(row.id, event.currentTarget.value)}
+              >
+                {stones.map((item) => (
+                  <s-option key={item.code} value={item.code}>
+                    {stoneLabel(item)}
+                  </s-option>
+                ))}
+              </Select>
+              <NumberInput
+                label="Carats each"
+                labelAccessibilityVisibility={hidden}
+                value={row.weight}
+                step={0.01}
+                onInput={typed(row.id, "weight")}
+                onChange={typed(row.id, "weight")}
+              />
+              <NumberInput
+                // A picked side stone sets the count, so show its new value
+                key={`count-${row.code}`}
+                label="How many"
+                labelAccessibilityVisibility={hidden}
+                value={row.count}
+                inputMode="numeric"
+                onInput={typed(row.id, "count")}
+                onChange={typed(row.id, "count")}
+              />
+              <s-button
+                icon="delete"
+                variant="tertiary"
+                accessibilityLabel={`Remove this stone from ${label}`}
+                onClick={() =>
+                  onChange(rows.filter((item) => item.id !== row.id))
+                }
+              />
+            </s-grid>
+            {stone?.details ? (
+              <s-text color="subdued">{stone.details}</s-text>
+            ) : null}
+          </s-stack>
+        );
+      })}
       {error ? <s-text tone="critical">{error}</s-text> : null}
       <s-stack direction="inline">
         <s-button icon="plus" variant="tertiary" onClick={add}>

@@ -4,6 +4,7 @@ import { boundary } from "@shopify/shopify-app-react-router/server";
 import { PricePreview } from "../components/price-preview";
 import { ProductLinks } from "../components/product-links";
 import { Fields, NumberInput, SaveForm, Select } from "../components/ui";
+import { stoneLabel } from "../lib/stoneAssign";
 import { METALS, enabledKarats } from "../lib/metals";
 import {
   emptySetup,
@@ -61,7 +62,10 @@ export const loader = async ({ request, params }) => {
     currency: shop.currency,
     hasStones: plan.stones && stones.length > 0,
     stones: Object.fromEntries(
-      stones.map(({ code, type, slabs }) => [code, { code, type, slabs }]),
+      stones.map(({ code, title, type, slabs }) => [
+        code,
+        { code, title, type, slabs },
+      ]),
     ),
   };
 };
@@ -480,11 +484,11 @@ function StoneRows({ saved, stones, error, onChange }) {
             label="Stone"
             name={`stone.${row.id}.code`}
             value={row.code ?? ""}
-            placeholder="Choose"
+            placeholder="Choose a stone"
           >
-            {Object.keys(stones).map((code) => (
-              <s-option key={code} value={code}>
-                {code}
+            {Object.values(stones).map((stone) => (
+              <s-option key={stone.code} value={stone.code}>
+                {stoneLabel(stone)}
               </s-option>
             ))}
           </Select>
