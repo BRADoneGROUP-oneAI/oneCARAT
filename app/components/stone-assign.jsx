@@ -105,21 +105,13 @@ function StoneList({ table }) {
           />
         </Form>
         {products.length ? (
-          <s-query-container>
-            <s-grid
-              gridTemplateColumns="@container (inline-size > 720px) 1fr 1fr, 1fr"
-              gap="base"
-              alignItems="start"
-            >
-              {products.map((product) => (
-                <ProductCard
-                  key={product.id}
-                  product={product}
-                  stones={stones}
-                />
-              ))}
-            </s-grid>
-          </s-query-container>
+          // Plain CSS grid: two equal columns when there is room, one when
+          // narrow, and an open card can take the whole row
+          <div style={CARD_GRID}>
+            {products.map((product) => (
+              <ProductCard key={product.id} product={product} stones={stones} />
+            ))}
+          </div>
         ) : (
           <s-box padding="large">
             <s-stack alignItems="center">
@@ -156,6 +148,55 @@ function SummaryBadge({ summary }) {
 }
 
 const blankRow = (id = 0) => ({ id, code: "", weight: "", count: "1" });
+
+// Card layout. Every card in a row is the same height, with the same space
+// for the picture and a two-line title, whatever the product.
+const CARD_GRID = {
+  display: "grid",
+  gridTemplateColumns:
+    "repeat(auto-fill, minmax(max(320px, calc(50% - 8px)), 1fr))",
+  gap: "16px",
+  alignItems: "stretch",
+};
+const CARD = {
+  display: "flex",
+  flexDirection: "column",
+  gap: "16px",
+  height: "100%",
+  boxSizing: "border-box",
+  padding: "16px",
+  border: "1px solid rgba(255, 255, 255, 0.14)",
+  borderRadius: "20px",
+};
+const CARD_HEADER = {
+  display: "grid",
+  gridTemplateColumns: "72px minmax(0, 1fr)",
+  gap: "12px",
+  alignItems: "center",
+};
+const PRODUCT_IMAGE = {
+  width: "72px",
+  height: "72px",
+  objectFit: "cover",
+  borderRadius: "12px",
+  background: "rgba(255, 255, 255, 0.06)",
+  display: "block",
+};
+const PRODUCT_TITLE = {
+  display: "-webkit-box",
+  WebkitBoxOrient: "vertical",
+  WebkitLineClamp: 2,
+  overflow: "hidden",
+  minHeight: "2.5rem",
+  lineHeight: "1.25rem",
+  fontWeight: 600,
+};
+const CARD_FOOTER = {
+  marginTop: "auto",
+  display: "flex",
+  flexDirection: "column",
+  gap: "8px",
+};
 
 function ProductCard({ product, stones }) {
   const { summary } = product;
@@ -208,28 +249,52 @@ function ProductCard({ product, stones }) {
   const several = product.variants > 1;
 
   return (
-    <s-box padding="base" borderWidth="base" borderRadius="large">
-      <s-stack gap="base">
+    <div style={{ ...CARD, ...(open ? { gridColumn: "1 / -1" } : {}) }}>
+      <div style={CARD_HEADER}>
+        {product.image ? (
+          <img src={product.image} alt="" style={PRODUCT_IMAGE} />
+        ) : (
+          <div style={PRODUCT_IMAGE} aria-hidden="true" />
+        )}
+        <s-stack gap="small-100">
+          <div style={PRODUCT_TITLE} title={product.title}>
+            <s-link href={`/app/products/${product.id}`}>
+              {product.title}
+            </s-link>
+          </div>
+          <s-stack direction="inline" gap="small-200" alignItems="center">
+            <SummaryBadge summary={summary} />
+            <s-text color="subdued">
+              {plural(product.variants, "variant")}
+            </s-text>
+          </s-stack>
+        </s-stack>
+      </div>
+
+      <StoneRowsEditor
+        label={product.title}
+        rows={rows}
+        onChange={(next) => {
+          setRows(next);
+          setConfirming(false);
+        }}
+        stones={stones}
+        error={data?.errors?.stones ?? data?.problem}
+      />
+
+      {/* Pinned to the bottom, so the buttons line up across a row */}
+      <div style={CARD_FOOTER}>
+        {confirming ? (
+          <s-text tone="caution">
+            This changes the stones on {plural(changing, "variant")}.
+          </s-text>
+        ) : null}
         <s-stack
           direction="inline"
           gap="small-200"
           alignItems="center"
           justifyContent="space-between"
         >
-          <s-stack direction="inline" gap="small-200" alignItems="center">
-            <s-thumbnail src={product.image ?? undefined} alt="" size="small" />
-            <s-stack gap="small-100">
-              <s-link href={`/app/products/${product.id}`}>
-                {product.title}
-              </s-link>
-              <s-stack direction="inline" gap="small-200" alignItems="center">
-                <SummaryBadge summary={summary} />
-                <s-text color="subdued">
-                  {plural(product.variants, "variant")}
-                </s-text>
-              </s-stack>
-            </s-stack>
-          </s-stack>
           {several ? (
             <s-button
               variant="tertiary"
@@ -238,31 +303,11 @@ function ProductCard({ product, stones }) {
             >
               {open ? "Hide variants" : "Set per variant"}
             </s-button>
-          ) : null}
-        </s-stack>
-
-        <StoneRowsEditor
-          label={product.title}
-          rows={rows}
-          onChange={(next) => {
-            setRows(next);
-            setConfirming(false);
-          }}
-          stones={stones}
-          error={data?.errors?.stones ?? data?.problem}
-        />
-
-        <s-stack
-          direction="inline"
-          gap="small-200"
-          alignItems="center"
-          justifyContent="end"
-        >
+          ) : (
+            <span />
+          )}
           {confirming ? (
-            <>
-              <s-text tone="caution">
-                This changes the stones on {plural(changing, "variant")}.
-              </s-text>
+            <s-stack direction="inline" gap="small-200">
               <s-button onClick={() => setConfirming(false)}>Cancel</s-button>
               <s-button
                 variant="primary"
@@ -271,7 +316,7 @@ function ProductCard({ product, stones }) {
               >
                 Apply
               </s-button>
-            </>
+            </s-stack>
           ) : (
             <s-button
               variant="primary"
@@ -284,20 +329,20 @@ function ProductCard({ product, stones }) {
             </s-button>
           )}
         </s-stack>
+      </div>
 
-        {open ? (
-          <>
-            <s-divider />
-            <VariantList
-              key={round}
-              loader={variants}
-              url={url}
-              stones={stones}
-            />
-          </>
-        ) : null}
-      </s-stack>
-    </s-box>
+      {open ? (
+        <>
+          <s-divider />
+          <VariantList
+            key={round}
+            loader={variants}
+            url={url}
+            stones={stones}
+          />
+        </>
+      ) : null}
+    </div>
   );
 }
 
