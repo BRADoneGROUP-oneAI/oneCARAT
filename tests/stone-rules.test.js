@@ -7,6 +7,7 @@ import {
   readStoneDetails,
   slabsFromForm,
 } from "../app/lib/stones.js";
+import { readStoneSheet } from "../app/services/stoneSheet.server.js";
 import { productStoneSummary } from "../app/lib/stoneAssign.js";
 
 const get = (o) => (n) => o[n] ?? "";
@@ -101,4 +102,46 @@ test("a product's stones are summarised across its variants", () => {
   );
   assert.equal(productStoneSummary(3, [dia, dia]).text, "Mixed");
   assert.equal(productStoneSummary(2, []).text, "No stones");
+});
+
+const HEAD =
+  "Stone ID,Name,Stone type,Main or side,Number of stones,Shape,Colour,Clarity,Cut,From ct,To ct,Price per ct";
+const sheet = (...lines) =>
+  readStoneSheet(Buffer.from([HEAD, ...lines].join("\n")), {
+    fileName: "x.csv",
+    saved: {},
+  });
+
+test("a stone sheet groups rows by stone ID into ranges", async () => {
+  const { stones, problems } = await sheet(
+    "DIA-1,,natural diamond,main,,Round,G,VS1,Excellent,0.01,0.2,100",
+    "DIA-1,,Natural diamond,Main stone,,,,,,0.2,0.5,200",
+    "SIDE-1,,Lab-grown-diamond,Side,24,Round,,,,0.001,0.01,50",
+  );
+  assert.deepEqual(problems, []);
+  assert.equal(stones.length, 2);
+  assert.equal(stones[0].slabs.length, 2);
+  assert.equal(stones[0].kind, "natural-diamond");
+  assert.equal(stones[1].placement, "side");
+  assert.equal(stones[1].stoneCount, 24);
+  assert.equal(stones[0].isNew, true);
+});
+
+test("a stone whose rows disagree is reported against the later row", async () => {
+  const { problems } = await sheet(
+    "DIA-1,,Natural diamond,Main,,Round,G,VS1,Excellent,0.01,0.2,100",
+    "DIA-1,,Natural diamond,Main,,Oval,,,,0.2,0.5,200",
+  );
+  assert.equal(problems.length, 1);
+  assert.match(problems[0].message, /^Row 3: /);
+});
+
+test("overlapping ranges and a missing stone type are problems", async () => {
+  const overlap = await sheet(
+    "A-1,,Natural diamond,Main,,,,,,0,0.3,1",
+    "A-1,,,,,,,,,0.2,0.5,1",
+  );
+  assert.match(overlap.problems[0].message, /overlap/);
+  const noKind = await sheet("B-1,,,Main,,,,,,0,0.3,1");
+  assert.match(noKind.problems[0].message, /Choose the stone type/);
 });

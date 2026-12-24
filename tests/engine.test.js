@@ -39,6 +39,7 @@ let db,
   catalog,
   sizeRules,
   stoneAssign,
+  stoneSheet,
   createGql,
   runPriceUpdate;
 before(async () => {
@@ -50,6 +51,7 @@ before(async () => {
   catalog = await import("../app/services/catalog.server.js");
   sizeRules = await import("../app/services/sizeRules.server.js");
   stoneAssign = await import("../app/services/stoneAssign.server.js");
+  stoneSheet = await import("../app/services/stoneSheet.server.js");
   ({ createGql } = await import("../app/services/gql.server.js"));
   ({ runPriceUpdate } = await import("../app/services/priceUpdate.server.js"));
 });
@@ -1130,4 +1132,118 @@ test("saving one variant's stones leaves the others alone", async () => {
   ]);
   assert.deepEqual(rows[11].setup.stones, []);
   assert.equal(rows[13], undefined);
+});
+
+const stoneState = async () =>
+  (
+    await db.stone.findMany({ where: { shop: SHOP }, orderBy: { code: "asc" } })
+  ).map(({ id, updatedAt, ...rest }) => rest);
+
+test("stones round-trip through the sheet", async () => {
+  await db.stone.create({
+    data: {
+      ...DIA,
+      shape: "Round",
+      color: "G",
+      clarity: "VS1",
+      cut: "Excellent",
+      slabs: [
+        { from: 0.01, to: 0.2, price: 1000 },
+        { from: 0.2, to: 0.5, price: 2000 },
+      ],
+    },
+  });
+  await db.stone.create({
+    data: {
+      shop: SHOP,
+      code: "OLD-1",
+      title: "Old ruby",
+      type: "gemstone",
+      kind: "",
+      clarity: "Eye clean",
+      slabs: [{ from: 0, to: 1, price: 500 }],
+    },
+  });
+  const before = await stoneState();
+  const saved = Object.fromEntries(
+    (await db.stone.findMany({ where: { shop: SHOP } })).map((s) => [
+      s.code,
+      s,
+    ]),
+  );
+  const buffer = await stoneSheet.stoneWorkbook(Object.values(saved));
+  const { stones, problems } = await stoneSheet.readStoneSheet(buffer, {
+    fileName: "stones.xlsx",
+    saved,
+  });
+  assert.deepEqual(problems, []);
+  assert.deepEqual(await stoneSheet.importStones({ shop: SHOP, stones }), {
+    added: 0,
+    updated: 2,
+  });
+  assert.deepEqual(await stoneState(), before);
+});
+
+const STONE_HEAD =
+  "Stone ID,Name,Stone type,Main or side,Number of stones,Shape,Colour,Clarity,Cut,From ct,To ct,Price per ct\n";
+
+test("importing replaces an existing stone's ranges and adds new stones", async () => {
+  await db.stone.create({ data: DIA });
+  const csv = Buffer.from(
+    STONE_HEAD +
+      "DIA-1,,Natural diamond,Main,,,,,,0,0.5,10\n" +
+      "DIA-1,,,,,,,,,0.5,1,20\n" +
+      "NEW-1,New one,Moissanite,Main,,Round,,,,0,1,5\n",
+  );
+  const result = await stoneSheet.importStoneSheet({
+    shop: SHOP,
+    buffer: csv,
+    fileName: "x.csv",
+    commit: true,
+  });
+  assert.deepEqual(result.preview, {
+    add: ["NEW-1"],
+    update: ["DIA-1"],
+    problems: [],
+  });
+  assert.equal(result.added, 1);
+  assert.equal(result.updated, 1);
+  const rows = Object.fromEntries((await stoneState()).map((s) => [s.code, s]));
+  assert.deepEqual(rows["DIA-1"].slabs, [
+    { from: 0, to: 0.5, price: 10 },
+    { from: 0.5, to: 1, price: 20 },
+  ]);
+  assert.equal(rows["NEW-1"].title, "New one");
+  assert.equal(rows["NEW-1"].type, "moissanite");
+});
+
+test("a sheet with any problem saves nothing", async () => {
+  await db.stone.create({ data: DIA });
+  const before = await stoneState();
+  const csv = Buffer.from(
+    STONE_HEAD +
+      "DIA-1,,Natural diamond,Main,,,,,,0,0.5,10\n" +
+      "NEW-1,,,Main,,,,,,0,1,5\n",
+  );
+  const result = await stoneSheet.importStoneSheet({
+    shop: SHOP,
+    buffer: csv,
+    fileName: "x.csv",
+    commit: true,
+  });
+  assert.equal(result.preview.problems.length, 1);
+  assert.equal(result.added, undefined);
+  assert.equal(await db.stone.count({ where: { shop: SHOP } }), 1);
+  assert.deepEqual(await stoneState(), before);
+});
+
+test("the stone template has an example and the allowed values", async () => {
+  const buffer = await stoneSheet.stoneWorkbook([], { template: true });
+  const { stones, problems } = await stoneSheet.readStoneSheet(buffer, {
+    fileName: "t.xlsx",
+    saved: {},
+  });
+  assert.deepEqual(problems, []);
+  assert.equal(stones[0].code, "RD-G-VS1");
+  assert.equal(stones[0].slabs.length, 2);
 });

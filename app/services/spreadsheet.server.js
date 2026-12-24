@@ -219,7 +219,7 @@ function cellValue(cell) {
 export const isCsv = (fileName) => /\.csv$/i.test(String(fileName ?? ""));
 
 // The file as [{ number, values }], or { error }.
-async function readTable(buffer, fileName) {
+export async function readTable(buffer, fileName) {
   if (isCsv(fileName)) {
     const table = parseCsv(buffer.toString("utf8")).map((values, index) => ({
       number: index + 1,
