@@ -1,0 +1,83 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  checkSlabs,
+  checkStoneCode,
+  normalizeStoneCode,
+  readStoneDetails,
+  slabsFromForm,
+} from "../app/lib/stones.js";
+
+const get = (o) => (n) => o[n] ?? "";
+
+test("stone codes are normalised then checked", () => {
+  assert.equal(
+    checkStoneCode("RD VVS"),
+    "Use letters, numbers and dashes, up to 40",
+  );
+  const code = normalizeStoneCode(" RD VVS ");
+  assert.equal(code, "RD-VVS");
+  assert.equal(checkStoneCode(code), null);
+});
+
+test("slabs are sorted by from", () => {
+  const { slabs } = checkSlabs([
+    { from: 0.2, to: 0.5, price: 2 },
+    { from: 0.01, to: 0.2, price: 1 },
+  ]);
+  assert.equal(slabs[0].from, 0.01);
+});
+
+test("overlapping and empty slabs are rejected", () => {
+  assert.equal(
+    checkSlabs([
+      { from: 0, to: 0.3, price: 1 },
+      { from: 0.2, to: 0.5, price: 1 },
+    ]).error,
+    "The ranges starting at 0 and 0.2 overlap.",
+  );
+  assert.equal(
+    checkSlabs([]).error,
+    "Add at least one weight range with a price.",
+  );
+});
+
+test("slabsFromForm reads slab.N.field entries", () => {
+  const form = new FormData();
+  form.set("slab.0.from", "0");
+  form.set("slab.0.to", "0.5");
+  form.set("slab.0.price", "100");
+  assert.deepEqual(slabsFromForm(form), [{ from: 0, to: 0.5, price: 100 }]);
+});
+
+test("stone details are read and checked", () => {
+  const ok = readStoneDetails(
+    get({
+      kind: "natural-diamond",
+      shape: "Round",
+      color: "G",
+      clarity: "VS1",
+      cut: "Ideal",
+    }),
+    null,
+  );
+  assert.equal(ok.details.type, "diamond");
+  assert.deepEqual(ok.errors, {});
+  assert.equal(
+    readStoneDetails(get({ kind: "", shape: "Round" }), null).errors.kind,
+    "Choose the stone type",
+  );
+});
+
+test("keepSavedKind keeps the type of a stone saved without a kind", () => {
+  const saved = { kind: "", type: "gemstone", clarity: "Eye clean" };
+  const { details, errors } = readStoneDetails(
+    get({ kind: "", clarity: "Eye clean" }),
+    saved,
+    { keepSavedKind: true },
+  );
+  assert.deepEqual(errors, {});
+  assert.equal(details.type, "gemstone");
+  assert.equal(details.kind, "");
+  assert.equal(details.clarity, "Eye clean");
+});

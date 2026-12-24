@@ -3,13 +3,15 @@ import { data, useFetcher, useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import db from "../db.server";
 import { Fields, NumberInput, SaveForm, Select, on } from "../components/ui";
+import { STONE_KINDS, STONE_PLACEMENTS, stoneOptions } from "../lib/metals";
+import { plural } from "../lib/numbers";
 import {
-  STONE_KINDS,
-  STONE_PLACEMENTS,
-  stoneKind,
-  stoneOptions,
-} from "../lib/metals";
-import { plural, toNumber } from "../lib/numbers";
+  checkSlabs,
+  checkStoneCode,
+  normalizeStoneCode,
+  readStoneDetails,
+  slabsFromForm,
+} from "../lib/stones";
 import { appContext } from "../services/context.server";
 
 async function findStone(shop, id) {
@@ -27,80 +29,6 @@ export const loader = async ({ request, params }) => {
   const stone = await findStone(shop.shop, params.id);
   return { currency: shop.currency, stone };
 };
-
-// Returns { slabs } or { error }. Weight ranges may touch but not overlap.
-function readSlabs(form) {
-  const rows = new Map();
-  for (const [name, value] of form.entries()) {
-    const match = /^slab\.(\d+)\.(from|to|price)$/.exec(name);
-    if (!match) continue;
-    if (!rows.has(match[1]))
-      rows.set(match[1], { from: null, to: null, price: null });
-    rows.get(match[1])[match[2]] = toNumber(value);
-  }
-  const slabs = [...rows.values()]
-    .filter((row) => Object.values(row).some((value) => value !== null))
-    .sort((a, b) => a.from - b.from);
-
-  if (!slabs.length)
-    return { error: "Add at least one weight range with a price." };
-  for (const [index, slab] of slabs.entries()) {
-    const complete = Object.values(slab).every((value) => value !== null);
-    if (!complete || !(slab.from >= 0 && slab.to > 0 && slab.price >= 0))
-      return { error: "Fill in from, to and price for every range." };
-    if (slab.to <= slab.from)
-      return {
-        error: `The range from ${slab.from} must end at a larger weight.`,
-      };
-    if (index && slab.from < slabs[index - 1].to)
-      return {
-        error: `The ranges starting at ${slabs[index - 1].from} and ${slab.from} overlap.`,
-      };
-  }
-  return { slabs };
-}
-
-// Stone type, main or side, shape and grades. Each must be one of the
-// choices offered, or the value already saved, so stones entered as free text
-// before the dropdowns existed keep their details.
-function readDetails(read, saved) {
-  const errors = {};
-  const kind = stoneKind(read("kind"));
-  if (!kind) errors.kind = "Choose the stone type";
-  const placement = STONE_PLACEMENTS.some(
-    (item) => item.id === read("placement"),
-  )
-    ? read("placement")
-    : "main";
-  const options = stoneOptions({ kind: kind?.id, placement });
-  const allowed = (field, value, list, label) => {
-    if (!value || list.includes(value) || value === saved?.[field])
-      return value;
-    errors[field] = `Choose a ${label} from the list`;
-    return "";
-  };
-
-  const details = {
-    type: kind?.type ?? saved?.type ?? "diamond",
-    kind: kind?.id ?? "",
-    placement,
-    shape: allowed("shape", read("shape"), options.shape, "shape"),
-    color: allowed("color", read("color"), options.color, "colour"),
-    clarity: allowed("clarity", read("clarity"), options.clarity, "clarity"),
-    cut: allowed("cut", read("cut"), options.cut, "cut grade"),
-    stoneCount: null,
-  };
-  if (placement === "side") {
-    const count = toNumber(read("stoneCount"));
-    if (
-      count !== null &&
-      !(Number.isInteger(count) && count > 0 && count <= 10000)
-    )
-      errors.stoneCount = "Enter a whole number of stones, from 1 to 10,000";
-    else details.stoneCount = count;
-  }
-  return { details, errors };
-}
 
 async function variantsUsing(shop, code) {
   const rows = await db.variantSetup.findMany({
@@ -134,9 +62,9 @@ export const action = async ({ request, params }) => {
       .trim()
       .slice(0, 80);
   const errors = {};
-  const code = stone?.code ?? read("code").replace(/\s+/g, "-");
-  if (!/^[\w.+-]{1,40}$/.test(code))
-    errors.code = "Use letters, numbers and dashes, up to 40";
+  const code = stone?.code ?? normalizeStoneCode(read("code"));
+  const codeError = checkStoneCode(code);
+  if (codeError) errors.code = codeError;
   else if (
     !stone &&
     (await db.stone.findUnique({
@@ -145,9 +73,9 @@ export const action = async ({ request, params }) => {
   )
     errors.code = "You already have a stone with this ID";
 
-  const { details, errors: detailErrors } = readDetails(read, stone);
+  const { details, errors: detailErrors } = readStoneDetails(read, stone);
   Object.assign(errors, detailErrors);
-  const { slabs, error } = readSlabs(form);
+  const { slabs, error } = checkSlabs(slabsFromForm(form));
   if (error || Object.keys(errors).length)
     return { errors, problem: error ?? Object.values(errors)[0] };
 
